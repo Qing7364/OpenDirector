@@ -11,6 +11,8 @@ opendirector canvas --help
 opendirector canvas create-generation --help
 ```
 
+`serve` 和 `dev` 在数据目录存在 `.opendirector/video-gateway.yaml` 时一并启动[视频转发层](video-gateway.zh-CN.md)，也可用 `--video-gateway FILE` 指定配置文件。 / `serve` and `dev` also start the [video gateway](video-gateway.md) when `.opendirector/video-gateway.yaml` exists in the data directory, or when `--video-gateway FILE` names a configuration.
+
 普通终端默认连接 `http://127.0.0.1:18000`。使用 `--url` 或 `OPENDIRECTOR_API_URL` 指定服务，使用 `--project` 或 `OPENDIRECTOR_PROJECT_ID` 选择工程。全局选项放在子命令前。
 
 ```bash
@@ -104,6 +106,10 @@ Timeline usages also include historical results and unadopted candidates when th
 每次最多 100 个不同根；检查工程全部生成配置，`maxNodes` 默认 2,000、最大 10,000，活动参考及展开依赖边最多 20,000；时间线使用点与原任务身份合计最多 20,000 条。超限返回 `impact_scope_exceeded`，不返回截断后看似完整的报告。缺少可重建的 guide、窗口或扩展 adapter 依据时保持未知。复用只针对已有素材，不保证重新生成确定性、创作质量、服务商健康或远端 latent/cache 命中。外部 ComfyUI 未登记的 graph/history/cache 仍需单独核对。
 
 Queries accept up to 100 distinct roots and inspect all generation configurations in the project. `maxNodes` defaults to 2,000 with a maximum of 10,000; active references and expanded edges are limited to 20,000. Timeline consumers and retained Job IDs share a separate combined limit of 20,000 entries. Overflow returns `impact_scope_exceeded`, not a truncated report. Missing reconstructable guide, window or adapter-extension evidence remains unknown. Reuse concerns existing assets, not deterministic regeneration, creative quality, provider health or remote latent/cache hits. Unregistered external ComfyUI graphs, history and caches require separate checks.
+
+这两个 20,000 上限相互独立：`MAX_IMPACT_EDGES` 分别限制活动参考数量和解析后的依赖边数量，两者不相加；`GENERATION_IMPACT_EVIDENCE_LIMIT` 限制全工程保留的活动／可恢复 Job 身份与当前分析范围内时间线使用点的合计数量。依赖边不占用证据预算，增大 `maxNodes` 也不会提高这两个上限。
+
+The two 20,000 limits are independent. `MAX_IMPACT_EDGES` caps active references and resolved dependency edges separately, without adding those counts. `GENERATION_IMPACT_EVIDENCE_LIMIT` caps the combined count of retained active/recoverable Job IDs across the project and timeline consumers in the requested scope. Edges do not consume the evidence budget, and increasing `maxNodes` raises neither limit.
 
 ## 更新生成配置
 

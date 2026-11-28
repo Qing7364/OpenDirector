@@ -18,6 +18,8 @@ from opendirector.domain.rule_facts import GENERATION_IMPACT_EVIDENCE_LIMIT, MAX
 from opendirector.domain.projects import ProjectError
 from opendirector.ports.gateway import gateway
 
+# Separate ceilings for active references and their expanded dependency edges.
+# Neither consumes the retained Job/timeline budget in GENERATION_IMPACT_EVIDENCE_LIMIT.
 MAX_IMPACT_EDGES = 20000
 
 
@@ -217,6 +219,8 @@ def _changed_fields(old, current):
             paths.append('spec.' + field)
     if old.model != current.model:
         paths.append('model')
+    if old.presetPrompt != current.presetPrompt:
+        paths.append('presetPrompt')
     # Delegate reference equality to the shared fingerprint, including its
     # deliberate exclusions for display labels and audit-only revisions.
     if old.model_copy(update={'references': current.references}).fingerprint() != old.fingerprint():

@@ -22,7 +22,7 @@ from opendirector.domain.creation.assets import AssetProvenance
 from opendirector.domain.creation.canvas import TextCanvasItem, ImageCanvasItem, VideoCanvasItem, AudioCanvasItem
 from opendirector.domain.creation.base import ObjectVersion
 from opendirector.domain.creation.commands import parse_command
-from opendirector.domain.creation.generation import (DEFAULT_MUSIC_SECONDS, InputSnapshot, Job, ResultVersion, execution_spec, freeze_input_snapshot,
+from opendirector.domain.creation.generation import (DEFAULT_MUSIC_SECONDS, InputSnapshot, Job, ResultVersion, execution_spec, freeze_input_snapshot, transmitted_assets,
                                                      reference_music_seconds, validate_generation)
 from opendirector.domain.creation.models import ModelConfigPublic, ModelSnapshot
 from opendirector.domain.creation.project import ProjectSnapshot
@@ -118,7 +118,7 @@ class CreationGeneration(GenerationRuntime):
         # Project accepted jobs without revalidating the current speech catalog.
         profile = 'minimax-speech' if is_minimax_speech(config) else input_rules(config)['profile']
         assets = {a.id: a for a in self.projects.snapshot(job.projectId).assets}
-        reference_ids = list(dict.fromkeys(str(r.asset.assetId) for r in job.inputSnapshot.references if r.transmission != 'context_only'))
+        reference_ids = [str(asset_id) for asset_id in transmitted_assets(job.inputSnapshot.references)]
         content = None
         kling_content = None
         if spec.promptContent is not None:
@@ -138,13 +138,19 @@ class CreationGeneration(GenerationRuntime):
                             content.append(rendered)
                             if kling_content is not None:
                                 kling_content.append({**rendered, 'referenceId': str(ref.referenceId), 'subjectRole': ref.subjectRole})
+        prompt = spec.prompt
+        if job.inputSnapshot.presetPrompt:
+            prefix = job.inputSnapshot.presetPrompt
+            prompt = f'{prefix}\n\n{prompt}' if prompt.strip() else prefix
+            if content is not None:
+                content.insert(0, dict(type='text', text=prefix + ('\n\n' if content else '')))
         adapter_content = {} if model.protocol != 'kling_video' else dict(klingPromptContent=kling_content,
             klingReferences=[dict(assetId=str(r.asset.assetId), role=r.role, referenceId=str(r.referenceId), subjectRole=r.subjectRole)
                              for r in job.inputSnapshot.references if r.transmission != 'context_only'])
         return dict(schemaVersion=1, id=str(job.id), projectId=str(job.projectId), nodeId=str(job.originItemId or spec.id),
             kind=spec.kind, status=job.status, phase=job.phase, recovery=job.recovery, resumeAllowed=job.resumeAllowed,
             modelConfigId=str(model.modelConfigId), model=model.modelId, baseURL=model.url, protocol=model.protocol,
-            title=spec.prompt[:80] or spec.kind, prompt=spec.prompt, promptContent=content, referenceIds=reference_ids,
+            title=spec.prompt[:80] or spec.kind, prompt=prompt, promptContent=content, referenceIds=reference_ids,
             referenceRoles=[{'assetId': str(r.asset.assetId), 'role': r.role} for r in job.inputSnapshot.references if r.transmission != 'context_only'],
             referenceInputs={'profile': profile},
             videoMode=spec.parameters.videoMode if spec.kind == 'video' else 'first_frame', parameters=job.adapterParameters,
@@ -159,6 +165,10 @@ class CreationGeneration(GenerationRuntime):
             'video': {'duration': 5, 'ratio': 'adaptive', 'generate_audio': True},
             'audio': {'speaker': 'zh_female_vv_uranus_bigtts', 'audio_params': {'format': 'mp3', 'sample_rate': 24000}}}[spec.kind]
         intent = spec.parameters.model_dump(exclude_none=True)
+        if spec.kind == 'video' and config['protocol'] == 'higgsfield_open':
+            from opendirector.domain.higgsfield import parameters as magi2_parameters
+            return magi2_parameters(config, intent, node['videoMode'],
+                                    any(records[key]['kind'] == 'image' for key in node['referenceIds']))
         if spec.kind == 'video' and config['protocol'] == 'bigmodel_video':
             from opendirector.domain.bigmodel_video import cogvideo_parameters
             return {**cogvideo_parameters(config, intent), 'watermark': not self.settings.get()['removeWatermark']}
@@ -218,6 +228,10 @@ class CreationGeneration(GenerationRuntime):
                 params['duration'] = seconds
             if intent.get('aspectRatio'):
                 params['ratio'] = intent['aspectRatio']
+            if rules['profile'] == 'seedance-2.5' and node.get('videoMode') == 'first_frame':
+                # 2.5 rejects an explicit ratio on first/last frames: the keyframe
+                # image decides the output ratio, so the request must say adaptive.
+                params['ratio'] = 'adaptive'
             output = dict(intent)
             if output.get('resolution') == 'auto' and output.get('aspectRatio') and rules['profile'] in {'standard-video', 'fasth3-omni', 'vllm-omni-h3'}:
                 if node.get('videoMode') == 'continuation':
@@ -498,7 +512,9 @@ class CreationGeneration(GenerationRuntime):
             return current.model_copy(update={'jobs': tuple(updated if j.id == job.id else j for j in current.jobs)})
         receipt = self.projects.commit(command, apply, source='background')
         if receipt.status == 'rejected':
-            raise ProjectError('任务状态发生并发修改，请重新读取原任务。', 409)
+            code = 'revision_conflict' if receipt.issues and all(
+                issue.code == 'revision_conflict' for issue in receipt.issues) else None
+            raise ProjectError('任务状态发生并发修改，请重新读取原任务。', 409, code=code)
 
     def _result_asset(self, task, directory):
         job = self.get_job(task['projectId'], task['id'])
@@ -547,7 +563,8 @@ class CreationGeneration(GenerationRuntime):
                 projected_spec, references = current_generation_inputs(current, current_spec, current_job.inputSnapshot.model.inputRules)
                 effective = execution_spec(projected_spec, references, current_job.inputSnapshot.model.inputRules)
                 now = InputSnapshot(spec=effective.model_copy(update={'purpose': 'generation', 'currentResultId': None}),
-                    model=current_job.inputSnapshot.model, references=references)
+                    model=current_job.inputSnapshot.model, references=references,
+                    presetPrompt=current_job.inputSnapshot.presetPrompt)
                 eligible = eligible and now.fingerprint() == current_job.inputFingerprint
             except (ValueError, ContractError):
                 eligible = False

@@ -50,6 +50,15 @@ The comparison uses the same frozen inputs as generation acceptance. Known adapt
 
 Inputs are bounded to 100 distinct roots, at most 10,000 configurations (default budget 2,000), and 20,000 active references/expanded edges. Timeline consumers and retained Job IDs share a combined evidence limit of 20,000 entries. A limit error returns no partial success, and HTTP and Agent preserve its stable code. Unresolved dependencies and cycles remain explicit uncertainty, including dependent nodes; no execution order or retry command is invented.
 
+The two 20,000 limits govern independent collections, so neither constant is derived from the other:
+
+| Constant | Counted entries | Relationship |
+| --- | --- | --- |
+| `MAX_IMPACT_EDGES` in `application/creation_impact.py` | Active references before resolution, and expanded dependency edges after resolution | Each collection must be at or below the limit; their counts are not added together. A subject reference can expand to multiple asset edges. |
+| `GENERATION_IMPACT_EVIDENCE_LIMIT` in `domain/rule_facts.py` | Retained active/recoverable Job IDs across the project plus timeline consumers in the requested downstream scope | These two counts share one combined budget; dependency edges do not consume it. |
+
+Both budgets currently equal 20,000, but changing one does not change the other. Increasing `maxNodes` affects only the configuration budget. Every applicable budget must pass before a report is returned.
+
 HTTP and Agent queries read the generation service's existing capability observations without refreshing them. Repeated queries reuse the safe asset reader's bounded file-signature verification cache; replaced or deleted files are checked again. Project directory resolution remains under the existing storage lock. This does not introduce a new persistent index or claim a measured production throughput improvement.
 
 Direct application callers should pass their owning generation service's `availability` and shared `assets` when constructing `CreationCanvas`. Without an injected capability service, the standalone reader has only local configuration rules, not another process's transient observations.
@@ -145,4 +154,60 @@ These focused Python checks validate the final conflict resolution. The 2,970-pa
 ```bash
 PYTHONPATH=packages/core/src:apps/api/src:tests .venv/bin/python -m pytest tests/test_generation_impact.py tests/test_generation_impact_queries.py tests/test_creation_contracts.py tests/test_localization.py tests/test_agent_gateway.py tests/test_cli.py tests/test_creation_api.py tests/test_creation_canvas_service.py tests/test_creation_assets.py tests/test_creation_history_service.py tests/test_agent_metadata.py tests/test_rule_facts.py -q
 npm test
+```
+
+### CodeQL upload assessment, 2026-11-28
+
+The CodeQL check on `7b4eef0ec2f4172a091b39d28a8669e0fb090449` reported one new medium-severity alert, **File data in outbound network request**, at `src/backend/api.ts:133`. Its annotation lists nine file-data sources without their expanded traces. The [official `js/file-access-to-http` rule](https://codeql.github.com/codeql-query-help/javascript/js-file-access-to-http/) detects file contents reaching HTTP and asks whether that transfer is intended; the presence of that flow alone does not establish unintended disclosure.
+
+The inspected paths are expected uploads, so the assessment for those paths is a false positive:
+
+- User-selected or generated media passes through `CreationProjection.importFile` / `importResource`, tool asset upload, and `CreationClient.importBlob`. The helper sends bytes as the PUT body to `/api/creation/projects/{projectId}/uploads/{handle}`. The filename is encoded into `X-Asset-Name`; neither it nor the bytes chooses a request host. Registration uses the existing `asset.import` command afterward.
+- `createVoice` puts the selected audio and form values into multipart data and sends it to `/api/voices`; the model ID is encoded with `URLSearchParams`. This is the explicit voice-upload workflow, whose configured provider use is a separate backend operation.
+- `request` uses a root-relative `/api` destination. The web proxy's target is application configuration, not file data. The desktop proxy checks the owned app/Host origins, strips caller credentials, sets `redirect: 'manual'`, and rejects redirects. Its Host credential is attached only to that owned target.
+- `tests/apiFileTransfer.test.ts` exercises the production upload/request functions with synthetic bytes over real loopback HTTP. URL-like filenames, file contents and form values remain data; the asset PUT and multipart voice POST retain their application API paths. A pre-aborted asset upload sends no request. Asset registration is deliberately stopped after transport, so this does not claim real media validation or provider execution. `apps/desktop/tests/host.test.mjs` independently covers foreign-origin rejection, redirect rejection and streamed uploads.
+
+The code-scanning alert API returned HTTP 403, and the Actions run exposed no downloadable SARIF artifact. Therefore the nine individual CodeQL traces could not be matched exhaustively to callers. This is a source-and-transport assessment of the inspected paths, not a claim that all nine traces were retrieved or that CodeQL was rerun locally. No alert was dismissed and no suppression, request-routing change or security-threshold change was made.
+
+**中文结论：** 已核对的文件上传路径属于用户选择素材后的预期传输，文件内容、文件名和表单值不决定请求主机，因此这些路径按误报处理。判断依据包括固定应用 API 路径、桌面代理的来源及重定向检查，以及真实本机 HTTP 传输测试。GitHub 完整告警接口返回 403，无法逐一取得九条数据流；本记录不宣称完成全部路径的 CodeQL 复扫，也没有关闭或屏蔽告警。
+
+Reproduce the transport checks after installing the desktop package's locked dependencies:
+
+```bash
+node --test tests/apiFileTransfer.test.ts apps/desktop/tests/host.test.mjs
+```
+
+### Upstream presets and limit documentation, 2026-11-28
+
+This follow-up integrates upstream `main` `b834c01de0fa25752f11a9a7bfd38eabcb2ef8fe`. #212 and #342 were still open on recheck; their previously recorded workbench boundary remains unchanged. The two independent 20,000-entry budgets are now distinguished beside their constants, in the coverage table above, and in both languages of the CLI guide.
+
+The merge exposed an interaction with upstream image presets: retaining the older shared snapshot builder dropped `presetPrompt` from accepted execution evidence and made unchanged preset results appear stale. The upstream acceptance test and a new impact regression both failed before the correction. Acceptance and impact comparison now freeze the same preset instructions and reuse the same transmitted-asset ordering. The report can identify `presetPrompt` as an allowlisted changed section without returning its content. Tests cover both unchanged presets and revised instruction text while preserving historical Job snapshots.
+
+The first complete CPU attempt was interrupted after three new upstream Agent timing tests failed with `AF_UNIX path too long` under macOS's default temporary directory. The interrupted run also marked its in-progress native visual fixture failed and hit a pytest teardown error; it is not successful validation. The timing module then passed all 10 cases with a fresh short `--basetemp` under `/tmp`. Subsequent complete validation uses a unique short directory, without changing application code, test assertions or timeouts for that environment constraint.
+
+The first desktop proxy test invocation could not import its missing `zod` dependency. The configured registries timed out during installation. The exact locked 4.4.3 archive was downloaded from the public npm registry, its SHA-512 was checked against `apps/desktop/package-lock.json`, and the desktop production dependency was installed offline with scripts disabled. No lockfile or registry configuration changed. The repeated upload/proxy checks passed all 9 cases.
+
+The final complete run tested the merged implementation before its commit, so the profile records first parent `7b4eef0e`. The source diff against that parent plus the new upload test had SHA-256 `070fdfe0e3e9c9f3c6f0d15a4103bfd38c91e5cdc08f04ac0dc6310200410969` before and after execution. Source files remained unchanged; this evidence record was completed afterward. Environment: macOS, Python 3.12.10, pytest 9.2.0 and Node 24.22.1.
+
+| Check | Observed result |
+| --- | --- |
+| Complete CPU suite with `OPENDIRECTOR_REAL_CLI=1` and short isolated temporary directory | 3,190 passed, 111 skipped, 1 dependency deprecation warning; 667.23 seconds |
+| Complete layer inventory audit with execution required | 3,301 collected, 152/152 required representatives passed, 18 capabilities |
+| Impact domain and query tests within the complete run | 65 passed |
+| Focused impact/query, acceptance, contract and localization regressions | 179 passed; 36.15 seconds |
+| Complete frontend suite | 1,029 passed; 15.91 seconds |
+| Real HTTP upload and desktop Host/proxy checks | 9 passed |
+| Locale check | 3,439 keys, 0 problems |
+| Type checking and production build | Passed; existing large-chunk advisory remains |
+| Generated contracts, import boundaries and PR file static checks | Passed; 4 import contracts kept |
+| Browser locale and manifest inventories | Passed; these do not execute browser journeys |
+
+The native visual tests used the actual bundled OpenCode executable with a test model gateway and passed in this complete run. The 111 skips retain the platform/opt-in native Harness boundaries described above. No live GPU/commercial provider or additional workbench browser acceptance is claimed.
+
+The complete execution profile is `test-results/impact-nov28-python-final.json`; logs and profiles remain ignored local artifacts. On macOS, use a fresh short temporary path to reproduce the full run and inventory audit:
+
+```bash
+impact_test_base=$(mktemp -d /tmp/od480.XXXXXX)
+OPENDIRECTOR_REAL_CLI=1 PYTHONPATH=packages/core/src:apps/api/src:tests .venv/bin/python -m pytest tests -q -ra -m cpu --basetemp="$impact_test_base" --ci-profile=test-results/impact-nov28-python-final.json
+.venv/bin/python scripts/ci/check_test_layers.py --profile test-results/impact-nov28-python-final.json --require-executed
 ```

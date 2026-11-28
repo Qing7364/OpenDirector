@@ -215,6 +215,32 @@ def test_unchanged_adopted_results_are_reusable():
     assert sorted(calls) == [uid(300+i) for i in range(4)]  # shared inputs checked once
 
 
+def test_preset_instructions_are_compared_without_rewriting_accepted_evidence(monkeypatch):
+    from dataclasses import replace as replace_preset
+    from opendirector.domain import image_presets
+    state = graph(count=1, links=())
+    spec = state.generationSpecs[0].model_copy(update={
+        'parameters': state.generationSpecs[0].parameters.model_copy(update={'preset': 'four-view'})})
+    frozen = state.jobs[0].inputSnapshot.model_copy(update={
+        'spec': spec.model_copy(update={'currentResultId': None}),
+        'presetPrompt': image_presets.FOUR_VIEW_TEXT})
+    data = state.model_dump()
+    data['generationSpecs'] = [spec]
+    data['jobs'] = [state.jobs[0].model_copy(update={'inputSnapshot': frozen, 'inputFingerprint': frozen.fingerprint()})]
+    data['results'] = [state.results[0].model_copy(update={'inputFingerprint': frozen.fingerprint()})]
+    state = ProjectSnapshot.model_validate(data)
+    before = state.model_dump_json()
+    value = report(state, roots=(spec.id,))
+    assert (value.items[0].inputState, value.items[0].reuseState) == ('equal', 'reusable')
+
+    monkeypatch.setitem(image_presets.PRESETS, 'four-view', replace_preset(
+        image_presets.PRESETS['four-view'], text_prompts=('Revised preset instructions',)))
+    changed = report(state, roots=(spec.id,)).items[0]
+    assert (changed.inputState, changed.reuseState) == ('changed', 'stale')
+    assert changed.reasons[0].fieldPaths == ('presetPrompt',)
+    assert state.model_dump_json() == before
+
+
 def test_pending_upstream_is_not_current_input_mismatch():
     state = replace(graph(), 'generationSpecs', 1, prompt='Changed B', revision=2)
     items = report(state).items

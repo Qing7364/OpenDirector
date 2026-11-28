@@ -15,7 +15,7 @@ class ImpactReason(Contract):
         'dependency_cycle'] = Field(description='Stable explanation code, localized only by the display layer.')
     objectId: UUID | None = Field(default=None, description='Related business object identity, when known.')
     referenceId: UUID | None = Field(default=None, description='Related current reference identity, when known.')
-    fieldPaths: tuple[Literal['spec.prompt', 'spec.promptContent', 'spec.parameters', 'model', 'references'], ...] = Field(
+    fieldPaths: tuple[Literal['spec.prompt', 'spec.promptContent', 'spec.parameters', 'model', 'references', 'presetPrompt'], ...] = Field(
         default=(), description='Allowlisted changed input sections; no user content or connection details.')
 
 
