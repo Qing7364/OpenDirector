@@ -211,3 +211,33 @@ impact_test_base=$(mktemp -d /tmp/od480.XXXXXX)
 OPENDIRECTOR_REAL_CLI=1 PYTHONPATH=packages/core/src:apps/api/src:tests .venv/bin/python -m pytest tests -q -ra -m cpu --basetemp="$impact_test_base" --ci-profile=test-results/impact-nov28-python-final.json
 .venv/bin/python scripts/ci/check_test_layers.py --profile test-results/impact-nov28-python-final.json --require-executed
 ```
+
+### Pipeline query conflict resolution, 2026-11-29
+
+The [latest maintainer comment](https://github.com/ThinkFlowLab/OpenDirector/pull/480#issuecomment-7253298076) requested conflict resolution after upstream advanced. This integration combines PR tip `b1c45455` with upstream `main` `6e0b22ad9e462faf5275567733a7746d5c4f1331` in the same isolated worktree. The issue-87-only commits remain excluded.
+
+The five conflicted files cover Agent query dispatch, the query union, the contract generator's module list, and its two generated outputs. The resolved union retains `generation.impact` and all three upstream Pipeline query types. Agent and HTTP impact queries retain shared capability observations and asset services; Pipeline queries retain their existing executor. Contract generation includes both `impact` and `pipeline` modules. Upstream's nested Pipeline scope schema projection and published project reads are preserved.
+
+The Pipeline planner compiles execution steps and applies its own cache policy. The impact report remains read-only adopted-execution and timeline-use evidence; this merge does not make either API call the other or claim equivalent cache decisions. The #212 workbench integration boundary remains in place.
+
+Before this integration, all 13 GitHub checks passed on `b1c45455`. CodeQL still annotated the previously assessed file-upload flow at `src/backend/api.ts:108`, with the same nine source references and no expanded traces. The two Actions Node 20 deprecation annotations come from workflows identical to upstream, whose jobs succeeded under Node 24. A successful CodeQL check does not mean its alert was cleared.
+
+Validation of the merged implementation, before its merge commit:
+
+| Check | Observed result |
+| --- | --- |
+| Impact/query, acceptance, contracts, query schema, Pipeline, HTTP, canvas, asset and storage regressions | 361 passed; 44.74 seconds |
+| Agent metadata/gateway, CLI and localization regressions | 83 passed; 7.47 seconds |
+| Complete frontend suite | 1,037 passed; 14.52 seconds |
+| Generated contracts and import boundaries | Passed; 4 import contracts kept |
+| Locale check | 3,486 keys, 0 problems |
+| Type checking and production build | Passed; existing large-chunk advisory remains |
+| Browser locale and manifest inventories | Passed; 93 pages / 99 manifest entries, without executing browser journeys |
+
+The two Python runs cover 444 distinct cases and retain the existing dependency deprecation warning. They validate the affected integration paths; the earlier 3,190-pass complete CPU run belongs to `b1c45455`, not this merge. No additional live provider or workbench browser acceptance is claimed.
+
+```bash
+PYTHONPATH=packages/core/src:apps/api/src:tests .venv/bin/python -m pytest tests/test_generation_impact.py tests/test_generation_impact_queries.py tests/test_creation_generation_service.py tests/test_creation_contracts.py tests/test_query_guidance.py tests/test_pipeline.py tests/test_creation_api.py tests/test_creation_canvas_service.py tests/test_creation_assets.py tests/test_creation_storage.py -q
+PYTHONPATH=packages/core/src:apps/api/src:tests .venv/bin/python -m pytest tests/test_agent_metadata.py tests/test_agent_gateway.py tests/test_cli.py tests/test_localization.py -q
+npm test
+```
