@@ -1,0 +1,58 @@
+{
+  "analysisVersion": 1,
+  "projectVersion": {
+    "objectType": "project",
+    "id": "99e997d0-9bde-4c1d-a844-7ebd3c509468",
+    "revision": 1
+  },
+  "eventCursor": 6,
+  "rootSpecIds": [
+    "8d982f05-3100-54a2-b9d2-ba41402d3b72"
+  ],
+  "items": [
+    {
+      "specId": "8d982f05-3100-54a2-b9d2-ba41402d3b72",
+      "specRevision": 1,
+      "currentResultId": null,
+      "baselineJobId": null,
+      "baselineInputFingerprint": null,
+      "currentInputFingerprint": "8612492156139fc863944a05650d0ad4ef2eede2e8aae84113c3e01577d58f9d",
+      "inputState": "no_baseline",
+      "reuseState": "no_result",
+      "relation": "root",
+      "upstreamSpecIds": [],
+      "activeJobIds": [],
+      "reasons": [
+        {
+          "code": "baseline_missing",
+          "objectId": "8d982f05-3100-54a2-b9d2-ba41402d3b72",
+          "referenceId": null,
+          "fieldPaths": []
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "sourceSpecId": null,
+      "sourceItemId": "926879d3-6451-49d7-87c3-7084335b9de0",
+      "targetSpecId": "8d982f05-3100-54a2-b9d2-ba41402d3b72",
+      "referenceId": "d0eef3b5-2e99-5eec-9cef-8b6b7bd6120f",
+      "role": "reference",
+      "assetId": "b9d95b9d-2a91-55ee-8fac-fdd22f442e59",
+      "documentId": null,
+      "inputConfirmed": true
+    },
+    {
+      "sourceSpecId": null,
+      "sourceItemId": "6470bac6-2131-4a25-86d6-3cc2d5c210c3",
+      "targetSpecId": "8d982f05-3100-54a2-b9d2-ba41402d3b72",
+      "referenceId": "7f537368-ea8a-558c-b2a8-25b1ee32d19a",
+      "role": "keyframe",
+      "assetId": "027200ee-e36e-57ab-a2cc-cdb771113020",
+      "documentId": null,
+      "inputConfirmed": true
+    }
+  ],
+  "timelineConsumers": []
+}

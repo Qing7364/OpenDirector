@@ -23,9 +23,20 @@ opendirector model show MiniMax-H3-Lite
 opendirector --project PROJECT_UUID asset import ./after.png --kind image
 opendirector --project PROJECT_UUID canvas add-material --asset ASSET_UUID --x 0 --y 0
 opendirector --project PROJECT_UUID video create   --model MODEL_CONFIG_UUID   --prompt "人物缓缓转头"   --duration 5   --first-frame SOURCE_CANVAS_ITEM_UUID
+opendirector --project PROJECT_UUID video create   --model MODEL_CONFIG_UUID   --prompt "人物起舞"   --duration 5   --reference-item COSTUME_ITEM_UUID   --keyframe POSE_ITEM_UUID@1.25
 ```
 
-`canvas add-material` 和 `video create` 通过必填的 `--x`、`--y` 明确创建位置。Agent 先读取画布对象的位置、尺寸及分组，再安排新元素布局。`video create` 创建可编辑的生成节点与参考关系，返回 `specId` 和 `itemId`。所有画布修改命令以及批量事务通过共用返回层提供 `canvasItems`，包含元素身份、版本、位置、尺寸、父级、坐标系及可见性。位置未变化的操作也返回目标元素的几何信息，供后续布局判断。几何信息读取失败时，回执保留已提交状态并返回 `geometryReadError`。模型可通过配置 UUID 或唯一匹配的完整模型名指定。重名配置返回候选 UUID 和端点，由调用者明确选择。模型的输入模式必须支持所选参数。`--reference-item` 支持重复指定参考节点。提交生成时使用创建回执中的对象版本，后台任务由服务端继续执行。
+`canvas add-material` 和 `video create` 通过必填的 `--x`、`--y` 明确创建位置。`canvas add-material` 新建的节点默认以素材文件名为标题，在画布和时间线素材库中显示；可用 `--title` 另行指定。Agent 先读取画布对象的位置、尺寸及分组，再安排新元素布局。`video create` 创建可编辑的生成节点与参考关系，返回 `specId` 和 `itemId`。所有画布修改命令以及批量事务通过共用返回层提供 `canvasItems`，包含元素身份、版本、位置、尺寸、父级、坐标系及可见性。位置未变化的操作也返回目标元素的几何信息，供后续布局判断。几何信息读取失败时，回执保留已提交状态并返回 `geometryReadError`。模型可通过配置 UUID 或唯一匹配的完整模型名指定。重名配置返回候选 UUID 和端点，由调用者明确选择。模型的输入模式必须支持所选参数。`--reference-item` 支持重复指定参考节点。`--keyframe ITEM_UUID@秒数` 把一张图片节点固定到成片的该时间点，可重复指定；它只用于参考模式，需要模型的 `inputRules.maxKeyframes` 不为空，并且至少同时有一个 `--reference-item`。提交生成时使用创建回执中的对象版本，后台任务由服务端继续执行。
+
+### 画布坐标与分组 / Canvas coordinates and groups
+
+`canvas.show` 和 `canvas.createGeneration` 接受 `positionSpace: "canvas"`，`canvas.move` 可在每个 `items` 条目中指定它。服务端会减去所有祖先分组的偏移。省略该字段或传 `"parent"` 时，继续使用组内坐标。顶层节点的两种坐标相同。在 `creation batch` 中，使用画布坐标的子节点应排在其父组之后。例如父组在 `(1600, 620)`，子节点用 `"canvas"` 提交 `(1650, 700)`，保存的组内坐标为 `(50, 80)`。
+
+换组时，用 `canvas.update` 同时提交 `parentId` 和 `preserveCanvasPosition: true`。传 `parentId: null` 可移到顶层。如果需要同时移动节点，则提交 `parentId`、`position` 和所需的 `positionSpace`。显式放置操作的回执通过 `canvasPlacements` 返回父组、保存坐标和最终画布坐标。启用 Run 或 Pipeline 自动布局时，最终位置仍由自动布局决定。
+
+Set `positionSpace: "canvas"` on `canvas.show` or `canvas.createGeneration`, or on individual `items` entries in `canvas.move`. The server subtracts the offsets of every ancestor group. Omit the field or pass `"parent"` to use parent-relative coordinates. Both spaces match at the canvas root. In `creation batch`, place a group before any child that uses canvas coordinates. For example, canvas position `(1650, 700)` inside a group at `(1600, 620)` is stored as `(50, 80)`.
+
+To reparent a node in place, send `parentId` and `preserveCanvasPosition: true` in the same `canvas.update`. Use `parentId: null` to move it to the root. To reparent and move the node together, send `parentId`, `position` and the desired `positionSpace`. Explicit placement receipts report the parent, stored position and final canvas position in `canvasPlacements`. Run or Pipeline auto-layout still controls final positions where enabled.
 
 ### Run 自动布局 / Run auto-layout
 
@@ -52,7 +63,7 @@ CLI 输出 JSON。修改回执附带对应的 assetId、itemId、specId 及其�
 
 读取类查询 `job.get`、`object.get`、`canvas.status` 与 `job.status` 不占用本轮执行锁，因此等待任务不会阻塞同轮其他工具调用。`job.status` 是 `job wait` 使用的批量查询：一次快照读取回答整组任务，并按需等待终态。
 
-普通终端写入申请独立编辑租约，完成后释放。工程已在其他窗口编辑时会返回占用错误。使用 `--session UUID` 表示沿用已有授权会话，CLI 完成后保留该会话。
+普通终端写入申请独立编辑租约，完成后释放。浏览器窗口打开工程后会一直保留编辑权，关闭标签页也不会释放，此时 CLI 写入会返回占用错误，并提示可改用 `--take-over`。在子命令前加 `--take-over` 会把编辑权从该窗口移到本次命令：原窗口立即转为预览，未完成的保存会被拒绝，之后可用“在此编辑”收回。Agent 使用 `--take-over` 前须先征得用户同意。本次命令持有的编辑权与普通 CLI 写入一样为 60 秒且不自动续期，进程被强行终止也不会长期占用；单条命令（例如上传大文件）超过 60 秒时，写入可能因会话过期被拒，原窗口此时已转为预览，需要重新执行或在窗口中收回。使用 `--session UUID` 时，接管的编辑权留在该会话、命令结束后不释放，仍在 60 秒后过期，除非该会话自行续期。
 
 Agent 的 Shell 通过 PATH 使用同一个 `opendirector`。宿主提供受令牌保护的本轮连接、工程范围、编辑会话和执行目录，文件登记限制在本轮执行目录。每次调用产生业务活动及回执，供聊天与轨迹页展示。
 

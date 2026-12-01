@@ -70,9 +70,7 @@ class CreationHistory:
     @staticmethod
     def _states(records):
         return CreationHistory._entry_states(records[0].snapshot.undoClearedThrough,
-            [dict(commandId=r.command.commandId, type=r.command.type, cursor=r.event.cursor,
-                  source=r.event.source, targetCommandId=getattr(r.command.payload, 'targetCommandId', None))
-             for r in records if r.event is not None])
+            [entry for record in records if (entry := record.history_entry())])
 
     @staticmethod
     def _entry_states(cleared, entries):
@@ -105,13 +103,24 @@ class CreationHistory:
                         future.discard(target)
         return states
 
-    def reference_catalog(self, project_id):
-        records, path = self.projects.records_with_path(project_id)
-        snapshot = records[0].snapshot
-        current, _, historical = self._inventory(snapshot, records=records)
-        listed = {a.id for a in snapshot.assets if a.id not in historical or a.id in current}
+    def reference_catalog(self, project_id, node_ids=None):
+        """Every referable asset, or with ``node_ids`` only the media those nodes own.
+
+        A node's own media is referable whenever its file is intact, so the
+        node-scoped read needs neither the commit history nor the other files.
+        """
+        if node_ids is None:
+            records, path = self.projects.records_with_path(project_id)
+            snapshot = records[0].snapshot
+            current, _, historical = self._inventory(snapshot, records=records)
+            listed = {a.id for a in snapshot.assets if a.id not in historical or a.id in current}
+        else:
+            snapshot, path, listed = self.projects.snapshot(project_id), None, set()
+            node_ids = {UUID(str(value)) for value in node_ids}
         owners = {}
         for item in snapshot.canvasItems:
+            if node_ids is not None and item.id not in node_ids:
+                continue
             asset = current_asset(snapshot, item)
             if asset:
                 owners.setdefault(asset.id, []).append(dict(nodeId=str(item.id), nodeTitle=item.title))
@@ -125,6 +134,8 @@ class CreationHistory:
         reader = service.snapshot_media_reader(snapshot, resolved_path=path)
         result = []
         for asset in snapshot.assets:
+            if node_ids is not None and asset.id not in owners:
+                continue
             file_available = True
             try:
                 stream, checked = reader(asset.id)

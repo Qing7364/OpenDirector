@@ -93,6 +93,45 @@ def test_structure_control_reference_is_reported_as_an_effective_input():
     assert value.items[0].reuseState == 'no_result'
 
 
+@pytest.mark.parametrize('binding', ['follow_current', 'pinned'])
+def test_keyframe_time_changes_the_adopted_input_without_rewriting_it(binding):
+    public = model('video', modelId='Pika-H3', connectionType='self_hosted', videoAdapter='fasth3')
+    current_model = ModelSnapshot(modelConfigId=public.id, inputRules=public.inputRules,
+        **{key: getattr(public, key) for key in
+           ('kind', 'modelId', 'url', 'protocol', 'connectionType', 'proxyMode', 'videoAdapter')})
+    costume, pose, output = asset(300, 'image'), asset(301, 'image'), asset(302, 'video')
+    state = ProjectSnapshot(project=dict(id=PROJECT, name='Keyframes'), assets=[costume, pose, output],
+        generationSpecs=[entity(100, kind='video', purpose='generation', modelConfigId=public.id,
+            prompt='A dance', parameters=dict(videoMode='reference', durationSeconds=5.0))],
+        canvasItems=[entity(200+i, kind='image', binding=dict(role='material', objectRef=asset_ref(value)))
+                     for i, value in enumerate((costume, pose))],
+        references=[entity(600, binding='follow_current', targetSpecId=uid(100), source=dict(id=uid(200))),
+            entity(601, binding=binding, targetSpecId=uid(100), role='keyframe', frameTimeMs=1250, order=1,
+                source=dict(id=uid(201)) if binding == 'follow_current' else asset_ref(pose))])
+    spec, refs = current_generation_inputs(state, state.generationSpecs[0], public.inputRules)
+    frozen = InputSnapshot(spec=spec, model=current_model, references=refs)
+    job = Job(**entity(400, inputSnapshot=frozen, inputFingerprint=frozen.fingerprint(),
+        execution=dict(kind='video', durationSeconds=5.0), asset=asset_ref(output), status='succeeded', recovery='done'))
+    result = ResultVersion(**entity(500, specId=spec.id, jobId=job.id, asset=job.asset, inputFingerprint=job.inputFingerprint))
+    state = state.model_copy(update=dict(jobs=(job,), results=(result,),
+        generationSpecs=(spec.model_copy(update={'currentResultId': result.id}),)))
+    before = state.model_dump_json()
+    value = report(state, roots=(spec.id,), models={public.id: current_model})
+    assert (value.items[0].inputState, value.items[0].reuseState) == ('equal', 'reusable')
+    assert [edge.role for edge in value.dependencies] == (
+        ['reference', 'keyframe'] if binding == 'follow_current' else ['reference'])
+    if binding == 'follow_current':
+        edge = value.dependencies[1]
+        assert (edge.sourceItemId, edge.assetId, edge.inputConfirmed) == (uid(201), pose.id, True)
+        assert edge.sourceSpecId is None
+    changed = replace(state, 'references', 1, frameTimeMs=2500, revision=2)
+    item = report(changed, roots=(spec.id,), models={public.id: current_model}).items[0]
+    assert (item.inputState, item.reuseState) == ('changed', 'stale')
+    assert item.reasons[0].fieldPaths == ('references',)
+    assert changed.jobs[0].inputSnapshot.references[1].frameTimeMs == 1250
+    assert state.model_dump_json() == before
+
+
 def test_pinned_hidden_override_and_subject_bindings():
     state = graph()
     hidden = replace(state, 'canvasItems', 1, visible=False)

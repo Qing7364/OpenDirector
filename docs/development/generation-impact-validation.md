@@ -241,3 +241,49 @@ PYTHONPATH=packages/core/src:apps/api/src:tests .venv/bin/python -m pytest tests
 PYTHONPATH=packages/core/src:apps/api/src:tests .venv/bin/python -m pytest tests/test_agent_metadata.py tests/test_agent_gateway.py tests/test_cli.py tests/test_localization.py -q
 npm test
 ```
+
+### Keyframe integration and CodeQL recheck, 2026-12-01
+
+This synchronization combines published PR head `2254e834cd65b24bfce4c2a0b84d866e35a1f6dd` with upstream `main` `cf566d4941b059b03686370f7dc97a819865d2bc` in the existing isolated worktree. The four textual conflicts were the HTTP error catalog, query/error contracts and the two generated contract files. Both error-code families and the existing impact/Pipeline dispatch are preserved; generated files come from `scripts/generate_contracts.py`.
+
+Upstream [#541](https://github.com/ThinkFlowLab/OpenDirector/pull/541) added keyframe references. A followed keyframe reached the impact edge builder but failed its narrower role enum. Before the correction, the followed-keyframe comparison and the real CLI-created project's HTTP impact query both failed with `ImpactDependency.role` validation errors. Saved references, resolved execution inputs and impact edges now share `ReferenceRole`. The regression also checks that moving a keyframe from 1,250 ms to 2,500 ms marks the adopted input stale, retains 1,250 ms in the accepted Job, and keeps pinned references out of the follow graph.
+
+The [keyframe request](fixtures/generation-impact-keyframe-request.json) and [HTTP response](fixtures/generation-impact-keyframe-response.json) were captured from the corrected CLI/HTTP regression on December 1. The scenario imports two real 64×48 PNG files, creates two material nodes, then creates a video configuration with an ordinary reference and a keyframe at 1.25 seconds. The HTTP query returns 200, both source node identities, the `keyframe` role and confirmed inputs. It returns `no_result` because this scenario submits no generation. The capture exercises FastAPI's HTTP boundary through TestClient; it is not a browser recording or a real model run. Reproduce with `tests/test_h3_keyframes.py::test_the_cli_creates_a_video_with_a_keyframe_at_its_time`; object UUIDs vary per run.
+
+The #212 issue and #342 PR remain open on recheck; the #355 interface request still has no reply. No replacement workbench or duplicate storyboard audit was added. The branch continues to use `Refs #355`, with full continuation, workbench UI and creative-quality acceptance outside this query's scope.
+
+#### Local validation
+
+Environment: macOS, Python 3.12.10, pytest 9.2.0 and Node 24.22.1. Source files remained fixed during validation. The SHA-256 of `git diff origin/main -- . ':(exclude)docs/**'` is `4f0462a64653c800ac24add19538e82b222094c19e230dfb10e65f12612620e8`; the profile records the pre-merge HEAD because validation precedes the merge commit. Documentation and the captured fixtures were added afterward.
+
+The initial complete CPU attempt was interrupted after three Agent timing tests failed with `AF_UNIX path too long`: `test_the_cli_reports_its_own_start_up_through_the_transport`, `test_a_clock_disagreement_is_dropped_instead_of_poisoning_the_turn`, and `test_start_up_is_counted_once_per_process`. That run reports 3 failed, 706 passed and 15 skipped; it is not successful validation. All ten timing tests then passed with a fresh short temporary directory before the complete rerun, without changing test assertions, timeouts or application code.
+
+| Check | Observed result |
+| --- | --- |
+| Complete CPU suite with short isolated temporary directory and `OPENDIRECTOR_REAL_CLI=1` | 3,345 passed, 114 skipped, 1 dependency deprecation warning; 569.40 seconds |
+| Complete layer inventory with execution required | 3,459 collected; 152/152 required representatives passed, 18 capabilities |
+| Impact/query/keyframe regressions | 95 passed; 14.06 seconds |
+| Complete frontend suite | 1,075 passed; 18.40 seconds |
+| Real HTTP upload and desktop Host/proxy checks | 9 passed |
+| Generated contracts and import boundaries | Passed; 4 import contracts kept |
+| Locale check | 3,539 keys, 0 problems |
+| Type checking and production build | Passed; existing large-chunk advisory remains |
+| Browser locale and manifest inventories | Passed; 99 pages / 107 entries, without executing browser journeys |
+| Whole-PR file static checks | Passed |
+
+The complete-run log/profile paths are `test-results/impact-dec01-python-final.log` and `test-results/impact-dec01-python-final.json`; these are ignored local evidence. The 114 skips cover platform-specific Windows cases, unavailable native tools and opt-in Harness cases; the bundled OpenCode mock-model cases ran. The earlier November runs above remain historical evidence for their stated revisions. No live GPU/commercial provider or new workbench/browser-export acceptance is claimed.
+
+```bash
+impact_test_base=$(mktemp -d /tmp/od480.XXXXXX)
+OPENDIRECTOR_REAL_CLI=1 PYTHONPATH=packages/core/src:apps/api/src:tests .venv/bin/python -m pytest tests -q -ra -m cpu --basetemp="$impact_test_base" --ci-profile=test-results/impact-dec01-python-final.json
+.venv/bin/python scripts/ci/check_test_layers.py --profile test-results/impact-dec01-python-final.json --require-executed
+node --test tests/apiFileTransfer.test.ts apps/desktop/tests/host.test.mjs
+```
+
+#### CodeQL evidence and remaining limit
+
+The [published-head CodeQL check](https://github.com/ThinkFlowLab/OpenDirector/runs/141295869413) on `2254e834` succeeds but retains one medium **File data in outbound network request** alert at `src/backend/api.ts:124`, with **12 source references** and no expanded trace details. Rechecking the alert API still returns HTTP 403; run `46246752908` has no downloadable artifact. There is no installed CodeQL CLI and no local CodeQL run. The twelve traces have not all been retrieved, tested or classified.
+
+The inspected asset and voice paths remain intentional uploads. Bytes and filenames are request data, not destination selectors; the desktop proxy validates its owned Host/origin, isolates credentials and rejects redirects. The shared request helper, voice uploader and desktop proxy are identical to the target main; this PR's client delta adds the impact read method without changing `importBlob`. The nine fresh upload/proxy tests pass, with the upload cases using synthetic bytes over real loopback HTTP. They do not validate a real provider or every possible CodeQL source.
+
+No actionable defect was confirmed in those inspected paths, so no routing change, suppression or alert dismissal was made. This bounded assessment is not a complete branch security audit or a claim that the alert is cleared. Any new pushed-head annotation must be inspected separately.

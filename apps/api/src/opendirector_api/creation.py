@@ -209,8 +209,9 @@ def creation_routes(projects: CreationProjects, generation=None, prompt_optimiza
         return projects.editing_state(project_id, str(x_opendirector_session))
 
     @router.post('/projects/{project_id}/edit-session')
-    def take_edit_ownership(project_id: UUID, x_opendirector_session: UUID = Header()):
-        return projects.take_edit_ownership(project_id, str(x_opendirector_session))
+    def take_edit_ownership(project_id: UUID, x_opendirector_session: UUID = Header(),
+                            x_opendirector_persistent: bool = Header(default=True)):
+        return projects.take_edit_ownership(project_id, str(x_opendirector_session), persistent=x_opendirector_persistent)
 
     @router.put('/sessions/{session_id}')
     def heartbeat(session_id: UUID, value: Session):
@@ -314,8 +315,9 @@ def creation_routes(projects: CreationProjects, generation=None, prompt_optimiza
         return history.operations(project_id)
 
     @router.get('/projects/{project_id}/reference-catalog')
-    def reference_catalog(project_id: UUID):
-        return history.reference_catalog(project_id)
+    def reference_catalog(project_id: UUID, node_ids: list[UUID] | None = Query(default=None, alias='nodeId', max_length=64)):
+        # nodeId limits the read to the media of the nodes being referenced.
+        return history.reference_catalog(project_id, node_ids)
 
     @router.get('/projects/{project_id}/specs/{spec_id}/versions')
     def versions(project_id: UUID, spec_id: UUID):
