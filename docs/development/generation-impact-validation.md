@@ -287,3 +287,36 @@ The [published-head CodeQL check](https://github.com/ThinkFlowLab/OpenDirector/r
 The inspected asset and voice paths remain intentional uploads. Bytes and filenames are request data, not destination selectors; the desktop proxy validates its owned Host/origin, isolates credentials and rejects redirects. The shared request helper, voice uploader and desktop proxy are identical to the target main; this PR's client delta adds the impact read method without changing `importBlob`. The nine fresh upload/proxy tests pass, with the upload cases using synthetic bytes over real loopback HTTP. They do not validate a real provider or every possible CodeQL source.
 
 No actionable defect was confirmed in those inspected paths, so no routing change, suppression or alert dismissal was made. This bounded assessment is not a complete branch security audit or a claim that the alert is cleared. Any new pushed-head annotation must be inspected separately.
+
+### Upstream source-reference integration, 2026-12-02
+
+The published `bab61d0d246ec506af8e548d1ddf0dec01fba24a` still had 13 successful checks and no new review comments, but the next three upstream commits made the PR conflict again. `git merge-tree` reproduced conflicts in the HTTP error catalog and Agent gateway imports against main `6a68d74953bd20bff82395f1d3cadae5790d957b`.
+
+The integration retains both `IMPACT_ERROR_EN` and upstream `ASSET_DOWNLOAD_ENGLISH`, and both `ContractError` handling and upstream bounded reference-ID parsing. It preserves the upstream exact pinned asset versions, asset-download and URL-import paths, and video-trim command. Contracts were regenerated and verified. Before this validation-record update, all 38 PR paths had the same added/removed content against the new base as the published PR had against its prior base. Of the 57 staged integration paths, 47 matched incoming main blobs exactly and ten shared paths combined the changes. No additional impact behavior or duplicate workbench was introduced. #212 and #342 remain open and retain their separate scopes.
+
+#### Validation on the integrated source
+
+Python 3.12.10 and pytest 9.1.1 use the committed Python requirements lock, including the upstream `yt-dlp` pin. Node is 24.22.1: the CPU/frontend checks used the existing x64 executable, while the build and desktop checks used the native arm64 executable matching the installed native dependencies.
+
+| Check | Observed result |
+| --- | --- |
+| Complete CPU suite, `OPENDIRECTOR_REAL_CLI=1`, short isolated temporary directory | 3,415 passed, 114 skipped, 1 dependency deprecation warning; 716.41 seconds |
+| Complete layer inventory with execution required | 3,529 collected; 152/152 required representatives passed, 18 capabilities |
+| Complete frontend suite, including both real HTTP upload cases | 1,077 passed |
+| Desktop Host/proxy suite | 7 passed |
+| Generated contracts and import boundaries | Passed; 4 import contracts kept |
+| Locale check | 3,548 keys, 0 problems |
+| TypeScript and production build | Passed with matching arm64 Node/Rollup; existing large-chunk advisory remains |
+| Browser locale and manifest inventories | Passed; 99 pages / 107 entries; no browser journeys executed locally |
+| Committed chain and keyframe request/response pairs | Validated against current query/report contracts, including matching project and root identities |
+| Static checks | Passed |
+
+The first build attempt passed TypeScript but Vite could not load `@rollup/rollup-darwin-x64`: the older x64 Node path did not match the installed arm64 Rollup package. Using the already installed arm64 Node of the same version fixed the build without changing project source or dependency locks. The failed attempt remains in `test-results/impact-dec02-build.log`, and the successful build is in `test-results/impact-dec02-build-final.log`. An initial misspelled locale-inventory command was corrected to `npm run check:browser-locale`; that check then passed.
+
+The CPU log/profile are `test-results/impact-dec02-python-final.log` and `test-results/impact-dec02-python-final.json`; the frontend log is `test-results/impact-dec02-frontend.log`. These are ignored local evidence. The SHA-256 of the source diff against the pinned base, excluding `docs/**`, is `102106e0e81d68de91bb0ec57ede5777241e5ec37a0c1015e86662f600044dc7`. It stayed fixed during validation; the profile records pre-merge HEAD `bab61d0d` because the merge is committed afterward. Documentation is checked separately.
+
+The complete CPU run covers the shared impact/query, localization, gateway, CLI, exact-source, asset-download and link-import regressions. The 114 skips remain native/platform opt-ins and unavailable-tool cases. Bundled OpenCode uses a local mock model gateway. No live GPU/commercial provider, full native/platform matrix or new workbench/browser-export acceptance is claimed. Earlier validation entries belong to their stated revisions.
+
+#### Published-head CodeQL recheck
+
+The December 2 recheck of [CodeQL on `bab61d0d`](https://github.com/ThinkFlowLab/OpenDirector/runs/143011880756) retains one medium file-data transmission warning at `src/backend/api.ts:124`, with 11 source references. The full alert API still returns 403, the run has no SARIF artifact, and no CodeQL CLI is installed. The inspected request helper, voice uploader and desktop proxy have no PR delta against the new main; fresh upload/proxy tests pass. No new actionable defect was confirmed in these inspected paths, and no suppression or alert dismissal was made. The eleven individual traces remain unavailable, so this is not an exhaustive false-positive classification or a cleared alert. Inspect the next pushed-head result separately.
