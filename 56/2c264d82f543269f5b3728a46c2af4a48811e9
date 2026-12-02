@@ -1,0 +1,128 @@
+tests/creationClient.test.ts
+  s_0ce51aedfdff75::t_131222850421c6 23,1911-2021
+packages/core/src/opendirector/media/downloads.py
+  s_0ce51aedfdff75::t_131222850421c6 1-119
+src/contracts/creation.schema.json
+  s_0ce51aedfdff75::t_131222850421c6 60-87,316-399,4826-4827,4892-4894,18238-18348,18901-18902,18967-18969,19310-19337,19574-19657,24208-24209,24274-24276,38110-38222,38792-38793,38858-38860
+tests/test_agent_visual_gate.py
+  s_0ce51aedfdff75::t_131222850421c6 11,20,112-117,310,317,319-352,355,358-375,379-382,389-397,399,401
+src/canvas/VideoLinkDialog.tsx
+  s_0ce51aedfdff75::t_131222850421c6 1-97
+.github/workflows/release-checks.yml
+  s_0ce51aedfdff75::t_131222850421c6 80,83-84
+packages/core/src/opendirector/agent/tools.py
+  s_0ce51aedfdff75::t_131222850421c6 20,25,71,74,76,78,84-85,267-270,313,364-369
+src/contracts/generated.ts
+  s_0ce51aedfdff75::t_131222850421c6 10-11,38-49,513,1917-1929,1985,2006-2007,2034-2045,2509,3912-3924,3980
+docs/guides/user-guide.md
+  s_0ce51aedfdff75::t_131222850421c6 222-230
+packages/core/src/opendirector/infrastructure/creation_publication.py
+  s_0ce51aedfdff75::t_131222850421c6 70-76
+packages/core/src/opendirector/application/creation_commands.py
+  s_0ce51aedfdff75::t_131222850421c6 35-37
+packages/core/src/opendirector/application/creation_media_publication.py
+  s_0ce51aedfdff75::t_131222850421c6 10-18,34-35,56-59,64,66-67
+src/i18n/messages/zh-CN/canvas.ts
+  s_0ce51aedfdff75::t_131222850421c6 23-31
+tests/test_agent_artifacts.py
+  s_0ce51aedfdff75::t_131222850421c6 200
+docs/guides/cli.md
+  s_0ce51aedfdff75::t_131222850421c6 180-190,250-275
+tests/test_cli.py
+  s_0ce51aedfdff75::t_131222850421c6 669-670,690-691
+docs/development/generation-impact-validation.md
+  s_0ce51aedfdff75::t_7b97f05e605154 290-322
+src/canvas/CanvasCreationMenu.tsx
+  s_0ce51aedfdff75::t_131222850421c6 46,53,116-121,245-247
+src/canvas/workspace/linkImport.ts
+  s_0ce51aedfdff75::t_131222850421c6 1-20
+packages/core/src/opendirector/media/processing.py
+  s_0ce51aedfdff75::t_131222850421c6 203-207
+packages/core/src/opendirector/infrastructure/creation_uploads.py
+  s_0ce51aedfdff75::t_131222850421c6 44,146,148-149,182-188
+  s_0ce51aedfdff75::t_db7186399cdb7a 189
+tests/test_creation_media_publication.py
+  s_0ce51aedfdff75::t_131222850421c6 2-3,61-137
+  s_0ce51aedfdff75::t_42b3d14651429b 138-139
+apps/api/src/opendirector_api/agent.py
+  s_0ce51aedfdff75::t_131222850421c6 23,710-711,725-726,795-797,816-819
+packages/core/src/opendirector/application/creation_artifacts.py
+  s_0ce51aedfdff75::t_131222850421c6 6,10,20-31,36-39,55,57-58
+packages/core/src/opendirector/application/creation_assets.py
+  s_0ce51aedfdff75::t_131222850421c6 12,16-17,20,53-80,237,242-243,256-262,325-336
+packages/core/src/opendirector/application/creation_video_trim.py
+  s_0ce51aedfdff75::t_131222850421c6 1-94
+packages/core/src/opendirector/domain/creation/commands.py
+  s_0ce51aedfdff75::t_131222850421c6 8,45-54,197-215,466
+src/backend/creationClient.ts
+  s_0ce51aedfdff75::t_131222850421c6 761-775
+src/canvas/workspace/useWorkspaceTransfer.ts
+  s_0ce51aedfdff75::t_131222850421c6 52,129-151,995
+src/i18n/messages/en-US/canvas.ts
+  s_0ce51aedfdff75::t_131222850421c6 23-31
+packages/core/src/opendirector/domain/url_import.py
+  s_0ce51aedfdff75::t_131222850421c6 1-50
+apps/api/src/opendirector_api/models.py
+  s_0ce51aedfdff75::t_131222850421c6 26-29
+packages/agent/skills/video-link-import/SKILL.md
+  s_0ce51aedfdff75::t_131222850421c6 1-42
+packages/core/src/opendirector/agent/gateway.py
+  s_0ce51aedfdff75::t_131222850421c6 8-9,11,18-20,116-125
+packages/core/src/opendirector/integrations/http_settings.py
+  s_0ce51aedfdff75::t_131222850421c6 131-135,139
+tests/test_windows_powershell.py
+  s_0ce51aedfdff75::t_131222850421c6 32
+tests/test_asset_download_cli.py
+  s_0ce51aedfdff75::t_131222850421c6 1-206
+tests/test_native_runtime.py
+  s_0ce51aedfdff75::t_131222850421c6 3,12,381-383,390,393-402,404,410-411,414-427,790,792
+apps/api/src/opendirector_api/localization.py
+  s_0ce51aedfdff75::t_131222850421c6 13,20-21,24,204,219-233
+tests/test_video_link_import.py
+  s_0ce51aedfdff75::t_131222850421c6 1-599
+packages/core/src/opendirector/agent/references.py
+  s_0ce51aedfdff75::t_131222850421c6 1-102
+pyproject.toml
+  s_0ce51aedfdff75::t_131222850421c6 16
+packages/core/src/opendirector/application/creation_canvas.py
+  s_0ce51aedfdff75::t_131222850421c6 128-129,135-141,689-691,703,715,721,727,729
+packages/core/src/opendirector/cli.py
+  s_0ce51aedfdff75::t_131222850421c6 24,36-38,42-44,57,59,268-271,467-476,545-547,550-560,562-567,585,592-648,663-698,1092-1094,1100,1105-1112,1148-1168,1202-1206
+packages/core/src/opendirector/domain/creation/assets.py
+  s_0ce51aedfdff75::t_131222850421c6 12-21,29-38
+  s_0ce51aedfdff75::t_3207630fc73d6f 39-40
+apps/api/src/opendirector_api/creation.py
+  s_0ce51aedfdff75::t_131222850421c6 8,28,37,426-435,469-470,472,475
+docs/guides/user-guide.zh-CN.md
+  s_0ce51aedfdff75::t_131222850421c6 222-230
+requirements.txt
+  s_0ce51aedfdff75::t_131222850421c6 114-115
+packages/core/src/opendirector/ports/files.py
+  s_0ce51aedfdff75::t_131222850421c6 6,8,14,39-53
+packages/core/src/opendirector/agent/context.py
+  s_0ce51aedfdff75::t_131222850421c6 9,27-28
+tests/test_creation_artifacts.py
+  s_0ce51aedfdff75::t_131222850421c6 43,47,166-177,181-182,185-187,189-224
+packages/core/src/opendirector/media/download_worker.py
+  s_0ce51aedfdff75::t_131222850421c6 1-167
+src/canvas/workspace/WorkspaceView.tsx
+  s_0ce51aedfdff75::t_131222850421c6 48,228,398,2164,2740-2745
+tests/test_agent_source_references.py
+  s_0ce51aedfdff75::t_131222850421c6 1-290
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.16",
+  "base_commit_sha": "562c264d82f543269f5b3728a46c2af4a48811e9",
+  "prompts": {},
+  "sessions": {
+    "s_0ce51aedfdff75": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20ae6-0b61-7891-bbf2-04c875199b67",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "qingpeng <qing.peng@zoom.us>"
+    }
+  }
+}
