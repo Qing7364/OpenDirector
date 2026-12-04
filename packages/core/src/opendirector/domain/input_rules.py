@@ -75,6 +75,9 @@ def _adapter_rules(config):
         # Video depth estimation service (Video Depth Anything), never a generator.
         rules.update(profile='vllm-omni-depth', allowedKinds=[], maxImages=0, videoModes=[])
         return rules
+    if config.get('protocol') == 'vllm_omni_bodies':
+        rules.update(profile='vllm-omni-bodies', allowedKinds=[], maxImages=0, videoModes=[])
+        return rules
     if config.get('protocol') == 'vllm_omni_score':
         # SheetSage2 transcription service: it turns a reference recording into
         # a score for music generation and never generates audio itself.

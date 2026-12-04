@@ -80,6 +80,7 @@ export const errors = {
     "所选模型配置已删除或尚未读取，请在设置中重新选择。",
   "errors.rules.modelKind": "模型类型与节点不符，请重新选择模型。",
   "errors.rules.depthModel": "视频深度模型仅用于深度动作捕捉，请选择生成模型。",
+  "errors.rules.bodyModel": "三维人体模型仅用于视频脱模，请选择生成模型。",
   "errors.rules.transcriptionModel":
     "扒谱模型仅用于参照音乐生成，请选择音乐生成模型。",
   "errors.rules.segmentationModel":
@@ -251,6 +252,11 @@ export const errors = {
   "errors.tools.phase.track": "正在识别并跟踪「{labels}」",
   "errors.tools.phase.matteVideo": "正在合成抠像视频",
   "errors.tools.phase.depth": "正在估计每一帧的深度",
+  "errors.tools.phase.structureReference": "正在渲染结构参考",
+  "errors.tools.phase.trackPeople": "正在跟踪人物",
+  "errors.tools.phase.camera": "正在估计相机和场景",
+  "errors.tools.phase.bodies": "正在重建三维人体",
+  "errors.tools.phase.blockout": "正在渲染白模",
   "errors.tools.phase.separateAudio": "正在分离音轨",
   "errors.tools.phase.upscaleVideo": "正在放大视频",
   "errors.tools.phase.interpolate": "正在补帧到 {fps} fps",
@@ -258,6 +264,20 @@ export const errors = {
   "errors.tools.phase.generic": "正在处理素材…",
   "errors.tools.error.interrupted": "服务重启，任务已中断，请重新提交。",
   "errors.tools.error.cancelled": "已取消。",
+  "errors.tools.error.structureReferenceDuration":
+    "结构参考需要不超过 30 秒的素材，请先裁剪视频。",
+  "errors.tools.error.structureReferenceFrames":
+    "结构参考单次最多处理 2048 帧，请先裁剪视频或降低帧率。",
+  "errors.tools.error.structureReferenceMisaligned":
+    "跟踪或深度结果的帧数与视频不一致，无法逐帧对齐，请重试。",
+  "errors.tools.error.blockoutDuration":
+    "视频脱模需要不超过 30 秒的素材，请先裁剪视频。",
+  "errors.tools.error.blockoutFrames":
+    "视频脱模单次最多处理 2048 帧，请先裁剪视频或降低帧率。",
+  "errors.tools.error.blockoutPeople":
+    "视频脱模单次最多处理 8192 个人物帧（每帧每人计一次），请缩短视频或换用人物更少的镜头。",
+  "errors.tools.error.blockoutMisaligned":
+    "跟踪结果与视频的帧数或画面尺寸不一致，无法逐帧对齐。请将视频重新导出为恒定帧率的 H.264 MP4 后再处理。",
   "errors.tools.error.failed": "工具执行出错，请检查素材和参数后重试。",
   "errors.tools.error.resultProcessing":
     "生成结果处理失败，请检查服务协议；不会自动重新提交。",
@@ -354,6 +374,9 @@ export const errors = {
   "errors.videoAction.minDuration": "视频编辑需要 4–30 秒的素材。",
   "errors.videoAction.maskSource": "请选择画布上的遮罩视频。",
   "errors.videoAction.depthDuration": "深度动作捕捉需要不超过 30 秒的素材。",
+  "errors.videoAction.structureReferenceDuration":
+    "结构参考需要不超过 30 秒的素材。",
+  "errors.videoAction.blockoutDuration": "视频脱模需要不超过 30 秒的素材。",
   "errors.videoAction.audioDescription": "请描述要分离的声音。",
   "errors.videoAction.confirmSubtitles": "请确认擦除字幕。",
   "errors.videoAction.frameNotReady": "当前视频帧尚未解码完成，请稍候再截取。",
@@ -526,7 +549,7 @@ export const errors = {
   "errors.generationFailure.authentication": "生成服务鉴权失败。",
   "errors.generationFailure.permission": "生成服务拒绝了访问请求。请检查 API Key 是否正确及有效、模型调用权限和服务安全策略。",
   "errors.generationFailure.quota": "模型账户余额或套餐额度不足。",
-  "errors.generationFailure.rateLimit": "模型服务繁忙或请求受限，请稍后再试。若持续发生，请检查服务状态、调用频率和账户额度。",
+  "errors.generationFailure.rateLimit": "模型服务繁忙或请求受限，请稍后再试。批量提交时降低并发或调用频率，并逐步拉长重试间隔。",
   "errors.generationFailure.temporary": "生成服务暂时不可用。",
   "errors.generationFailure.provider": "生成服务未能完成当前操作。",
   "errors.generationFailure.submissionUnknown": "生成请求的提交结果不明。",

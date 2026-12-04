@@ -78,7 +78,7 @@ export function ModelCapabilityCard({
     nativeCapabilities?.outputs.flatMap((output) => output.durations) ?? [];
   const video =
     connection.kind === "video" &&
-    !["vllm_omni_segmentation", "vllm_omni_depth"].includes(
+    !["vllm_omni_segmentation", "vllm_omni_depth", "vllm_omni_bodies"].includes(
       connection.protocol,
     );
   const updateDraft = (next: VideoCapabilityDraft, nextAdapter = adapter) => {

@@ -320,3 +320,48 @@ The complete CPU run covers the shared impact/query, localization, gateway, CLI,
 #### Published-head CodeQL recheck
 
 The December 2 recheck of [CodeQL on `bab61d0d`](https://github.com/ThinkFlowLab/OpenDirector/runs/143011880756) retains one medium file-data transmission warning at `src/backend/api.ts:124`, with 11 source references. The full alert API still returns 403, the run has no SARIF artifact, and no CodeQL CLI is installed. The inspected request helper, voice uploader and desktop proxy have no PR delta against the new main; fresh upload/proxy tests pass. No new actionable defect was confirmed in these inspected paths, and no suppression or alert dismissal was made. The eleven individual traces remain unavailable, so this is not an exhaustive false-positive classification or a cleared alert. Inspect the next pushed-head result separately.
+
+### Upstream worker isolation and CI shards, 2026-12-04
+
+The isolated impact branch integrates upstream `main` at `42c5dc3926026384c13f7a6cc633792df44d079d`, starting from published head `562c264d82f543269f5b3728a46c2af4a48811e9`. Neither parent contains the two issue-87-only commits previously excluded from this work. This is a local integration; it does not change the published PR head or establish that remote CI has passed.
+
+- Reuse [#648](https://github.com/ThinkFlowLab/OpenDirector/pull/648)'s private temporary, XDG and home directories for bundled OpenCode workers, including the watchdog path. The upstream implementation and tests are retained without a second isolation helper.
+- Reuse [#692](https://github.com/ThinkFlowLab/OpenDirector/pull/692)'s `core`, `agent-cli` and `media` manifests, separate native OpenCode job and exact node-ID audit. Add only `test_generation_impact.py` and `test_generation_impact_queries.py` to the existing core manifest. Before these entries, the audit reported exactly 67 missing cases; afterward, collection has no missing or duplicate IDs.
+- Resolve the HTTP/Agent localization conflicts by retaining both impact error handling and the upstream contract catalog. Keep both `version_required` and `impact_scope_exceeded`, and both `ReceiptQuery` and `GenerationImpactQuery`; regenerate the TypeScript and JSON contracts from the merged Python models.
+- Retain the existing impact behavior and shared input-freezing path. The upstream Web Motion implementation, media thumbnail implementation, native runtime tests and release workflow match the incoming main blobs. No new workbench, worker isolation mechanism or CI workflow is introduced here.
+
+同步保留了 #648 的 worker 隔离和 #692 的 CI 分片，仅将本 PR 的两个 impact 测试文件补入现有 core 清单。契约与错误处理保留双方能力；本地验证不代表远端 PR 的 CI 已通过，也不关闭完整 #355。
+
+#### Validation environment and observed failures
+
+Python is 3.12.10 with pytest 9.1.1; Node is the native arm64 24.22.1 executable, matching the installed frontend dependencies. Application dependencies were installed from the merged requirements and npm lockfiles. The first editable Python installation ran before conflict resolution and encountered conflict markers during its frontend build; after regenerating the contracts and completing `npm ci`, installation succeeded. This setup failure remains in the original log.
+
+The first full shard run completed with one core and three media failures. The thumbnail failure was reproduced alone and its captured FFmpeg stderr reported `Unknown encoder 'libwebp'`. The Homebrew FFmpeg 8.1 build has no WebP encoder. A task-local installation of `imageio-ffmpeg==0.8.1` provides FFmpeg 9.0.2 with `libwebp` and `libx264`; putting only that binary first in the verification process's PATH makes the unchanged thumbnail test pass. The existing FFprobe remains 8.1. One subsequent media run rendered successfully but failed when the wave2/wave3 test looked for FFprobe next to the task-local FFmpeg; adding the companion symlink made that unchanged test pass. Both executable names are present in the final verification directory. No system FFmpeg replacement, application dependency change, assertion weakening or test skip was used.
+
+All three media failures occurred before rendering: local Google Chrome did not emit a DevTools URL within the upstream startup deadline. Two failures also reproduced alone; a later diagnostic run passed without a source change. With `TMPDIR=/tmp`, all three passed together. These observations do not establish a deterministic Chrome root cause or prove that temporary-path length caused the failures. The core and media reruns use short temporary directories and run sequentially on this Mac; the already passing Agent/CLI shard is retained. CI runs shards on separate hosts. The browser sandbox and startup timeout remain unchanged.
+
+#### Validation results on the integrated source
+
+| Check | Observed result |
+| --- | --- |
+| Complete core CPU shard | 2,593 passed, 95 skipped; 317.53 seconds |
+| Complete Agent/CLI CPU shard | 411 passed, 26 skipped; 231.68 seconds |
+| Complete media CPU shard, final environment | 762 passed; 365.11 seconds |
+| Exact collection/execution audit | 3,887 identities across all three shards, no missing or duplicate IDs; 152/152 required representatives passed, 18 capabilities |
+| Dedicated real bundled OpenCode selection | 7 passed, 2 Windows-only skips, 39 deselected; includes both visual-input variants and the watchdog cleanup case |
+| Complete frontend suite | 1,119 passed |
+| Complete desktop suite | 13 passed, 1 opt-in packaged-host skip |
+| Generated contracts and import boundaries | Passed; 4 import contracts kept |
+| Locale check | 3,883 keys, 0 problems |
+| Browser locale and manifest inventories | Passed; 101 pages / 111 manifest entries; inventory checks do not execute browser journeys |
+| TypeScript and production build | Passed; existing large-chunk advisory remains |
+| Committed chain and keyframe fixture pairs | Valid against current query/report contracts, with matching project and root identities |
+| Whole-PR and complete integration static checks | Passed; 39 PR paths and 311 integration paths; hooks made no source changes |
+
+The three CPU shards total 3,766 passed and 121 skipped. Skips cover unavailable native tools, opt-in runs and platform-specific cases; native OpenCode is exercised separately. The complete shard and native runs report the existing dependency deprecation warning. The second media run's sole failure (missing companion FFprobe) is preserved as `impact-dec04-media-retry1`; all three original Chrome failures and the wave2/wave3 case pass in the final complete media run.
+
+The source-diff SHA-256 against the pinned main, excluding `docs/**`, is `7572ea69acb9191a35193327e3629efcc61cdaa7bdd94d01958aba9b99072d9a`; it stays fixed throughout the full-shard executions and subsequent verification. The dedicated native run precedes the two manifest entries; its runtime and test files are unchanged in the final tree. Profiles record the pre-merge HEAD because validation precedes the merge commit. The document and final staged tree are checked separately.
+
+Initial failure logs/profiles retain the `impact-dec04-core` and `impact-dec04-media` names under ignored `test-results/`. Successful final runs use the `-final` suffix; Agent/CLI and native OpenCode evidence use `impact-dec04-agent-cli` and `impact-dec04-opencode`. The node-ID execution audit is `impact-dec04-execution-audit.log`. Reproduce shard selection from `scripts/ci/python_shards.json`, run each complete list with `-m cpu` and its own `--ci-profile`, then pass the complete collection profile and all three execution profiles to `scripts/ci/check_test_layers.py --require-executed`.
+
+Bundled OpenCode uses the real local runtime with a mock model gateway. This run does not cover live commercial/GPU providers, the complete native/platform matrix, new workbench language-switch acceptance or the full browser gate. The Chrome startup observations remain a local reliability limitation; no new CodeQL scan or clearance is claimed. Earlier CodeQL access limits and validation records above retain their stated scope.

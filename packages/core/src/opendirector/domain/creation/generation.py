@@ -446,6 +446,8 @@ def validate_generation(spec: GenerationSpec, model: ModelConfigPublic, referenc
         raise ValueError('视觉分割模型仅用于选区、分割和抠像，请选择生成模型。')
     if model.inputRules.profile == 'vllm-omni-depth':
         raise ValueError('视频深度模型仅用于深度动作捕捉，请选择生成模型。')
+    if model.inputRules.profile == 'vllm-omni-bodies':
+        raise ValueError('三维人体模型仅用于视频脱模，请选择生成模型。')
     if model.inputRules.profile == 'vllm-omni-score':
         raise ValueError('扒谱模型仅用于参照音乐生成，请选择音乐生成模型。')
     written = (any(isinstance(part, PromptReference) or part.text.strip() for part in spec.promptContent)

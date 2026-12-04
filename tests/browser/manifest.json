@@ -189,6 +189,10 @@
       "note": "The model service editor keeps the shared control metrics, font and checkbox rows in the first-run host as well as in the settings dialog."
     },
     {
+      "file": "canvas_clipboard_order.mjs",
+      "lanes": ["extended"]
+    },
+    {
       "file": "canvas_crop.mjs",
       "previewSafe": true,
       "lanes": [
@@ -256,9 +260,19 @@
       ]
     },
     {
+      "file": "canvas_png_alpha.mjs",
+      "lanes": ["extended"],
+      "note": "Checks transparent, translucent and opaque canvas image pixels over another node in both themes. Seeds projects through /src on Vite."
+    },
+    {
       "file": "canvas_progressive_load.mjs",
       "lanes": ["gate"],
       "note": "Bilingual structure-first opening with one held and one failed media read, retained asset bindings, retry and late reads across a project switch. Seeds projects through /src on Vite."
+    },
+    {
+      "file": "canvas_toolbar_topbar.mjs",
+      "lanes": ["gate"],
+      "note": "#513: after dragging a node near the top, a manual pan and at several zoom levels, the selected node toolbar never covers the top bar or its project switcher; real clicks in both locales. Seeds projects through /src on Vite."
     },
     {
       "file": "canvas_wheel.mjs",
@@ -708,6 +722,15 @@
       ],
       "previewSafe": false,
       "note": "Empty-canvas example picker: a wrapped .canvas download imports through the shared archive path, and an HTML page is reported without creating a project. The catalog and the sample are routed in-page, so no external host is needed."
+    },
+    {
+      "file": "motion_studio.mjs",
+      "lanes": [
+        "gate",
+        "production"
+      ],
+      "previewSafe": true,
+      "note": "Motion Studio create, template load, duration edit, authoritative save, reload persistence, and zh-CN/en-US UI labels."
     }
   ]
 }

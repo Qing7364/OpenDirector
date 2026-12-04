@@ -151,3 +151,13 @@ UI、Agent 和后台完成写入共享可恢复变更通道。通知提示对象
 生成结果保留服务端返回的原始文件，不自动裁剪、丢帧、重编码或替换音轨。请求时长与帧数属于执行输入，输出媒体事实依据实际文件记录；模型对齐产生的差异如实保留。片段范围通过时间线显式编辑，转码和音轨调整产生独立派生素材，保留原始结果及来源关系。首次下载、失败恢复及各操作入口遵循同一规则。
 
 浏览器与后台的执行职责必须明确。Agent 可以修改时间线，不代表后台已经能够导出视频；只有存在可调用渲染服务并验证真实输出，才可声称支持关闭浏览器后的自主导出。浏览器合成也可以作为明确需要客户端参与的能力保留。
+
+### 动效编辑文档与后台渲染 / Motion documents and background rendering
+
+`MotionDocument`（`kind: "motion"`）与 `MotionCanvasItem` 将声明式 Web 动效合成（HTML、CSS、确定性时间驱动脚本、剪辑级覆盖参数、关联的文本／图片／视频／音频素材及对话记录）作为统一工程的一等编辑文档持久保存。画布连线接入的媒体素材在浏览器预览时通过受鉴权的本地资产路径解析，导出与帧审看统一经由 `/api/creation/motion/*`（技能目录、AI 导演对话、帧审看 `/inspect-frames`、无头浏览器加 FFmpeg 渲染 `/render-jobs` 与零内存拷贝暂存 `/stage-upload`）以及只读本机字体枚举 `/api/creation/fonts/local` 提供。
+
+服务端无头浏览器渲染通过 CDP `Fetch` 拦截将网络访问限制在同源本机服务（或离线测试的受控静态目录），仅向同源本机请求附加桌面鉴权头，拒绝任意 `file://` 及非同源外网媒体绑定。正式发布导出视频沿用共享的 `asset.import` 与 `canvas.publishMedia` 原子提交，并计入桌面活动保护。CLI 与 Agent 可通过 `editor create`／`editor save` 与 `opendirector motion skills|inspect|render` 访问同一套业务能力。
+
+`MotionDocument` (`kind: "motion"`) and `MotionCanvasItem` persist declarative Web Motion compositions (HTML, CSS, deterministic time-driven scripts, per-clip overrides, connected text/image/video/audio inputs, and director chat history) as first-class project editor documents. Canvas preview hydrates connected project assets through authenticated local reads; frame inspection, AI direction, and headless Chrome + FFmpeg MP4 rendering run through `/api/creation/motion/*` and read-only local font discovery `/api/creation/fonts/local`.
+
+Server-side headless Chrome enforces origin isolation via CDP `Fetch`, scoping desktop authentication headers exclusively to same-origin loopback requests and rejecting arbitrary `file://` or cross-origin media bindings. Publishing rendered MP4s uses the shared `stage-upload`, `asset.import`, and `canvas.publishMedia` commit path and reports active renders to desktop activity guards. CLI and Agent callers share these capabilities through `editor` commands and `opendirector motion skills|inspect|render`.

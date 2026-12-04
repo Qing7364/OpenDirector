@@ -188,3 +188,42 @@ def test_empty_upstream_body_is_explicitly_terminated(tmp_path):
                     assert await response.aread() == b''
         assert records(tmp_path)[-1]['forwardedBytes'] == 0
     asyncio.run(run())
+
+
+def test_openai_gpt5_replaces_incoming_max_tokens_and_deepseek_matches_admission(tmp_path):
+    seen_payloads = []
+
+    def capture_handler(req: httpx.Request) -> httpx.Response:
+        seen_payloads.append(json.loads(req.content.decode('utf-8')))
+        return httpx.Response(200, headers={'content-type': 'text/event-stream'}, stream=Stream([b'data: [DONE]\n\n']))
+
+    async def run():
+        async with gateway_server(tmp_path, capture_handler) as (gateway, url):
+            gateway.config = {'modelId': 'gpt-5', 'url': 'https://api.openai.com/v1', 'apiKey': 'sk-test'}
+            async with httpx.AsyncClient(trust_env=False, timeout=3) as client:
+                async with client.stream(
+                    'POST',
+                    url,
+                    headers={'Authorization': 'Bearer local-token'},
+                    json={'model': 'gpt-5', 'messages': [{'role': 'user', 'content': 'hello'}], 'max_tokens': 4096},
+                ) as response:
+                    assert response.status_code == 200
+                    await response.aread()
+
+            gateway.config = {'modelId': 'deepseek-reasoner', 'url': 'https://api.deepseek.com/v1', 'apiKey': 'sk-ds'}
+            async with httpx.AsyncClient(trust_env=False, timeout=3) as client:
+                async with client.stream(
+                    'POST',
+                    url,
+                    headers={'Authorization': 'Bearer local-token'},
+                    json={'model': 'deepseek-reasoner', 'messages': [{'role': 'user', 'content': 'hello'}], 'max_completion_tokens': 1024},
+                ) as response:
+                    assert response.status_code == 200
+                    await response.aread()
+
+    asyncio.run(run())
+    assert len(seen_payloads) == 2
+    assert seen_payloads[0]['max_completion_tokens'] == 8192
+    assert 'max_tokens' not in seen_payloads[0]
+    assert seen_payloads[1]['max_tokens'] == 8192
+    assert 'max_completion_tokens' not in seen_payloads[1]

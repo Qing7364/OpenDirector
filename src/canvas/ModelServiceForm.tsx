@@ -47,6 +47,7 @@ const PROTOCOLS: Record<
     ["volcengine", "models.protocolOption.volcengine"],
     ["vllm_omni_segmentation", "models.protocolOption.segmentation"],
     ["vllm_omni_depth", "models.protocolOption.depth"],
+    ["vllm_omni_bodies", "models.protocolOption.bodies"],
   ],
   audio: [
     ["openai", "models.protocolOption.tts"],
@@ -146,6 +147,7 @@ export function ModelServiceForm({
   const segmentation = value.protocol === "vllm_omni_segmentation";
   const depth = value.protocol === "vllm_omni_depth";
   const score = value.protocol === "vllm_omni_score";
+  const bodies = value.protocol === "vllm_omni_bodies";
   const preset = PROVIDER_PRESETS.find((item) => item.id === presetId);
   const mediaPresetModels = kind === "agent" ? undefined : preset?.modelsByKind?.[kind];
   const hasSavedKey = Boolean(
@@ -584,6 +586,9 @@ export function ModelServiceForm({
         )}
         {score && (
           <p className="cw-model-note">{t("models.service.scoreNote")}</p>
+        )}
+        {bodies && (
+          <p className="cw-model-note">{t("models.service.bodiesNote")}</p>
         )}
       </div>
       <footer className="cw-model-editor-footer">

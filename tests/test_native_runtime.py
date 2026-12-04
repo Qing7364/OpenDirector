@@ -119,10 +119,17 @@ def test_cli_bridge_preserves_utf8_with_legacy_stdio_encoding():
         assert json.loads(result.stdout) == response
 
 
-@pytest.mark.parametrize('runtime', ['default', 'opencode', 'codex', 'claude'])
-@pytest.mark.parametrize("missing_rollout", [False, True])
+@pytest.mark.parametrize(
+    ('runtime', 'missing_rollout'),
+    [
+        pytest.param('default', False, id='False-default'),
+        pytest.param('opencode', False, id='False-opencode'),
+        pytest.param('codex', False, id='False-codex'),
+        pytest.param('codex', True, id='True-codex'),
+        pytest.param('claude', False, id='False-claude'),
+    ],
+)
 def test_native_events_real_cli_and_shared_write(tmp_path, monkeypatch, runtime, missing_rollout):
-    missing_rollout = missing_rollout and runtime == "codex"
     monkeypatch.setattr(native, "codex_session_available", lambda _: not missing_rollout)
     monkeypatch.setenv("TEST_MISSING_ROLLOUT", "1" if missing_rollout else "0")
     local = LocalProjects(tmp_path)
@@ -357,6 +364,34 @@ def test_opencode_resume_rejects_unexpected_or_changing_session_ids(tmp_path, mo
     assert json.loads(saved.read_text()) == previous
 
 
+def isolated_worker_launch(
+    tmp_path: Path, node_id: str, extra_env: dict[str, str] | None = None
+) -> tuple[list[str], dict[str, str]]:
+    env = {**os.environ, **(extra_env or {}), 'OPENDIRECTOR_REAL_CLI_WORKER': '1'}
+    args = [sys.executable, '-m', 'pytest', node_id, '-s', '-q']
+    state = tmp_path / 'worker-state'
+    paths = {
+        'TMPDIR': 'tmp',
+        'TMP': 'tmp',
+        'TEMP': 'tmp',
+        'XDG_DATA_HOME': 'data',
+        'XDG_STATE_HOME': 'state',
+        'XDG_CACHE_HOME': 'cache',
+        'XDG_CONFIG_HOME': 'config',
+        'PYTEST_DEBUG_TEMPROOT': 'workers',
+    }
+    if os.name != 'nt':
+        paths.update(HOME='home', XDG_RUNTIME_DIR='runtime')
+    for variable, name in paths.items():
+        path = state / name
+        path.mkdir(parents=True, exist_ok=True)
+        env[variable] = str(path)
+    if os.name != 'nt':
+        Path(env['XDG_RUNTIME_DIR']).chmod(0o700)
+    env['OPENDIRECTOR_WORKER_STATE_ISOLATED'] = '1'
+    return [*args, '--basetemp', str(state / 'pytest')], env
+
+
 @pytest.fixture
 def real_opencode_worker(tmp_path, monkeypatch, request):
     """Bound real CLI cases in isolated workers and clean up owned processes."""
@@ -365,14 +400,15 @@ def real_opencode_worker(tmp_path, monkeypatch, request):
     assert native.executable('default') is not None, 'Bundled OpenCode is not installed'
     timeout = 105 if 'windows_unicode_pipeline' in request.node.name else 60
     if os.environ.get('OPENDIRECTOR_REAL_CLI_WORKER') != '1':
-        result = subprocess.run([sys.executable, '-m', 'pytest', request.node.nodeid, '-s', '-q'],
-            env={**os.environ, 'OPENDIRECTOR_REAL_CLI_WORKER': '1'},
+        args, env = isolated_worker_launch(tmp_path, request.node.nodeid)
+        result = subprocess.run(args, env=env,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", timeout=timeout + 30)
         assert result.returncode == 0, result.stdout
         return False
 
-    for name in ('XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME'):
-        monkeypatch.setenv(name, str(tmp_path / name.lower()))
+    if os.getenv('OPENDIRECTOR_WORKER_STATE_ISOLATED') != '1':
+        for name in ('XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME'):
+            monkeypatch.setenv(name, str(tmp_path / name.lower()))
     from opendirector.agent.process import _signal_tree
     processes = []
     spawn = asyncio.create_subprocess_exec
@@ -780,8 +816,8 @@ def test_real_opencode_watchdog_cleans_up_stalled_cli(tmp_path):
         pytest.skip('Bundled OpenCode is not installed')
     marker = tmp_path / 'pid'
     case = f'{__file__}::test_real_opencode_native_skill_and_gateway_write[False-default]'
-    result = subprocess.run([sys.executable, '-m', 'pytest', case, '-s', '-q'],
-        env={**os.environ, 'OPENDIRECTOR_REAL_CLI_WORKER': '1', 'OPENDIRECTOR_TEST_CLI_STALL': str(marker)},
+    args, env = isolated_worker_launch(tmp_path, case, {'OPENDIRECTOR_TEST_CLI_STALL': str(marker)})
+    result = subprocess.run(args, env=env,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=25)
     assert result.returncode != 0
     assert 'stage: fresh turn' in result.stdout

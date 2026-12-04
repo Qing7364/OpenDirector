@@ -6,6 +6,8 @@ import { getActiveLocale } from "../i18n/messages.ts";
 const EN_NAMES: Record<string, string> = {
   "智谱 BigModel 视频": "Zhipu BigModel video",
   "OpenAI 兼容": "OpenAI compatible",
+  "MiniMax（中国站）": "MiniMax (China)",
+  "MiniMax（国际站）": "MiniMax (Global)",
   "MiniMax 官方视频": "MiniMax official video",
   "智谱 BigModel": "Zhipu BigModel",
   "阿里云百炼（北京）": "Alibaba Cloud Model Studio (Beijing)",
@@ -23,6 +25,7 @@ const EN_NAMES: Record<string, string> = {
   "vLLM-Omni 视频接口": "vLLM-Omni video API",
   "vLLM-Omni 分割接口": "vLLM-Omni segmentation API",
   "vLLM-Omni 深度接口": "vLLM-Omni depth API",
+  "vLLM-Omni 三维人体接口": "vLLM-Omni 3D body API",
 };
 
 const EN_OPTION_LABELS: Record<string, string> = {
@@ -33,6 +36,7 @@ const EN_OPTION_LABELS: Record<string, string> = {
   视频接口: "Video API",
   分割接口: "Segmentation API",
   深度接口: "Depth API",
+  三维人体接口: "3D body API",
 };
 
 const EN_GROUPS: Record<string, string> = {
@@ -117,12 +121,24 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   {
     id: "minimax-agent",
     logoOrganization: "MiniMaxAI",
-    name: "MiniMax (minimax.cn)",
+    name: "MiniMax（中国站）",
     kinds: ["agent"],
     url: "https://api.minimax.cn/v1",
     protocol: "openai",
     connectionType: "api",
     authMode: "bearer",
+    modelsByKind: { agent: ["MiniMax-M4", "MiniMax-M3.1-Flash"] },
+  },
+  {
+    id: "minimax-agent-global",
+    logoOrganization: "MiniMaxAI",
+    name: "MiniMax（国际站）",
+    kinds: ["agent"],
+    url: "https://api.minimax.io/v1",
+    protocol: "openai",
+    connectionType: "api",
+    authMode: "bearer",
+    modelsByKind: { agent: ["MiniMax-M4", "MiniMax-M3.1-Flash"] },
   },
   {
     id: "minimax-image",
@@ -306,6 +322,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
         ["image", "video", "vision"],
       ],
       ["vllm-omni-depth", "vLLM-Omni 深度接口", "vllm_omni_depth", ["video"]],
+      ["vllm-omni-bodies", "vLLM-Omni 三维人体接口", "vllm_omni_bodies", ["video"]],
     ] as const
   ).map(([id, name, protocol, kinds]) => ({
     id,

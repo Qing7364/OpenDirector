@@ -47,6 +47,27 @@ def test_matting_error_codes_remain_localized_when_backend_copy_changes() -> Non
         assert localized_error(request('zh-CN'), chinese='更新后的中文', status=422, code=code) == '更新后的中文'
 
 
+def test_structure_reference_error_codes_have_english_copy() -> None:
+    for code, expected in [
+        ('tool_structure_reference_duration', 'no longer than 30 seconds'),
+        ('tool_structure_reference_frames', 'at most 2048 frames'),
+        ('tool_structure_reference_misaligned', 'different number of frames than the video'),
+    ]:
+        assert expected in localized_error(request('en-US'), chinese='更新后的中文', status=422, code=code)
+        assert localized_error(request('zh-CN'), chinese='更新后的中文', status=422, code=code) == '更新后的中文'
+
+
+def test_blockout_error_codes_have_english_copy() -> None:
+    for code, expected in [
+        ('tool_blockout_duration', 'no longer than 30 seconds'),
+        ('tool_blockout_frames', 'at most 2048 frames'),
+        ('tool_blockout_misaligned', 'cannot be aligned'),
+        ('tool_blockout_people', 'at most 8,192 person-frames'),
+    ]:
+        assert expected in localized_error(request('en-US'), chinese='更新后的中文', status=422, code=code)
+        assert localized_error(request('zh-CN'), chinese='更新后的中文', status=422, code=code) == '更新后的中文'
+
+
 def test_chinese_and_english_messages_do_not_mix() -> None:
     assert (
         localized_error(
@@ -91,6 +112,18 @@ def test_size_and_timeout_statuses_are_more_specific_than_generic_codes() -> Non
         )
         == "The upstream service timed out. Check the service and try again."
     )
+
+
+def test_command_conflict_and_missing_receipt_localize_in_both_languages() -> None:
+    en_conflict = localized_error(request("en-US"), chinese="工具调用标识被用于不同输入。", status=409, code="command_conflict")
+    assert "operation ID" in en_conflict and "original receipt" in en_conflict
+    assert localized_error(request("zh-CN"), chinese="工具调用标识被用于不同输入。", status=409, code="command_conflict") == "工具调用标识被用于不同输入。"
+    en_dup_project = localized_error(request("en-US"), chinese="该工程标识已经使用。", status=409, code="command_conflict")
+    assert en_dup_project == "This project ID is already in use."
+    assert localized_error(request("zh-CN"), chinese="该工程标识已经使用。", status=409, code="command_conflict") == "该工程标识已经使用。"
+    en_missing = localized_error(request("en-US"), chinese="没有该命令的已提交回执。", status=404, code="missing_receipt")
+    assert "No committed receipt" in en_missing
+    assert localized_error(request("zh-CN"), chinese="没有该命令的已提交回执。", status=404, code="missing_receipt") == "没有该命令的已提交回执。"
 
 
 def test_streaming_and_background_jobs_use_the_same_language_rule() -> None:

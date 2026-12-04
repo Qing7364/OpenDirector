@@ -448,7 +448,7 @@ jobs:
         if: always()
         run: |
           mkdir -p nightly-perf/profiles
-          for profile in /tmp/opendirector-drag-nightly-*.cpuprofile; do
+          for profile in /tmp/opendirector-drag-*/opendirector-drag-nightly-*.cpuprofile; do
             if [ -f "$profile" ]; then cp "$profile" nightly-perf/profiles/; fi
           done
       - name: Upload perf and output report

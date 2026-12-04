@@ -111,6 +111,8 @@ class ModelGateway:
                     await writer.drain()
                     return
                 payload = json.loads(await reader.readexactly(length))
+                payload.pop("max_tokens", None)
+                payload.pop("max_completion_tokens", None)
                 payload.update(
                     chat_payload(
                         self.config, payload["messages"], self.thinking

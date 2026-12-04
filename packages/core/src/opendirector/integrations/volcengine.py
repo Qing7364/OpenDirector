@@ -42,24 +42,29 @@ async def _public_result_url(url):
         unresolved=lambda: transport_failure('download'))
 
 
+DEFAULT_POLL_RETRY_DELAYS = (0.5, 1.0)
+
+
+async def retry_poll(operation, retry_delays=DEFAULT_POLL_RETRY_DELAYS):
+    for attempt in range(len(retry_delays) + 1):
+        try:
+            return await operation()
+        except GenerationError as failure:
+            if failure.details.category not in {'temporary', 'rate_limit'} or attempt == len(retry_delays):
+                raise
+        except httpx.HTTPError:
+            if attempt == len(retry_delays):
+                raise
+        await asyncio.sleep(retry_delays[attempt])
+
+
 class VolcengineGeneration:
-    def __init__(self, store, transport=None, poll_interval=3, retry_delays=(0.5, 1.0)):
+    def __init__(self, store, transport=None, poll_interval=3, retry_delays=DEFAULT_POLL_RETRY_DELAYS):
         self.store, self.transport, self.poll_interval = store, transport, poll_interval
         self.retry_delays = retry_delays
 
     async def _retry_read(self, operation):
-        for attempt in range(len(self.retry_delays) + 1):
-            try:
-                return await operation()
-            except GenerationError as failure:
-                if failure.details.category not in {'temporary', 'rate_limit'}:
-                    raise
-                if attempt == len(self.retry_delays):
-                    raise
-            except httpx.HTTPError:
-                if attempt == len(self.retry_delays):
-                    raise
-            await asyncio.sleep(self.retry_delays[attempt])
+        return await retry_poll(operation, self.retry_delays)
 
     async def resume_result(self, config, suffix, url, *, public_only=False):
         secrets = (config['apiKey'],) if config else ()
@@ -88,8 +93,13 @@ class VolcengineGeneration:
         content = prepared['content']
         messages = [{"role": "system", "content": "你是 OpenDirector 创作助手。根据要求输出可直接保存的文本正文；不要声称调用了媒体工具。"},
                     {"role": "user", "content": content}]
-        payload = chat_payload(config, messages, task["parameters"]["thinking"])
-        payload["max_tokens"] = task["parameters"]["max_tokens"]
+        payload = chat_payload(
+            config,
+            messages,
+            task["parameters"]["thinking"],
+            max_tokens=task["parameters"]["max_tokens"],
+            reserve_reasoning=True,
+        )
         parts, size = [], 0
         async for chunk in ChatCompletions(self.transport).stream(config, payload):
             if chunk["type"] == "delta":

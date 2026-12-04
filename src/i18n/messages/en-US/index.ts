@@ -18,6 +18,7 @@ import { generation } from "./generation.ts";
 import { generationImpact } from "./generationImpact.ts";
 import { library } from "./library.ts";
 import { models } from "./models.ts";
+import { motion } from "./motion.ts";
 import { settings } from "./settings.ts";
 import { timeline } from "./timeline.ts";
 import { tools } from "./tools.ts";
@@ -43,6 +44,7 @@ export const enUS: Record<keyof ZhCatalog, MessageEntry> = {
   ...tools,
   ...editors,
   ...timeline,
+  ...motion,
   ...library,
   ...assistant,
   ...models,

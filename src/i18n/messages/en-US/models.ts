@@ -104,7 +104,9 @@ export const models = {
   "models.service.segmentationNote":
     "Segmentation models are used for selections, layer separation, and matting; they do not generate images or videos.",
   "models.service.depthNote":
-    "Depth models are used for depth-based motion capture; they do not generate video.",
+    "Depth models are used for depth-based motion capture; they do not generate video. Depth Anything 3 also estimates the camera, for video blockout.",
+  "models.service.bodiesNote":
+    "3D body models reconstruct people's poses and positions for video blockout; they do not generate video.",
   "models.service.scoreNote":
     "Transcription models convert reference music into a score for YuE2 reference generation; they do not generate audio themselves.",
   "models.service.videoAdapter": "Video adapter",
@@ -158,7 +160,9 @@ export const models = {
   "models.service.higgsfieldNote": "Enter KEY_ID:KEY_SECRET from Higgsfield Open.",
   "models.service.higgsfieldSummary": "Text-to-video / first-last frames / image, video and audio references",
   "models.service.higgsfieldReferences": "References: up to 10 JPEG/PNG/WebP/GIF images, 5 MP4 videos and 5 WAV audio clips. Each clip must be 2–30 seconds; video and audio each allow 30 seconds in total. Convert MOV to MP4 and MP3 to WAV before uploading.",
-  "models.protocolOption.depth": "vLLM-Omni depth API (Video Depth Anything)",
+  "models.protocolOption.depth":
+    "vLLM-Omni depth API (Video Depth Anything, Depth Anything 3)",
+  "models.protocolOption.bodies": "vLLM-Omni 3D body API (SAM 3D Body)",
   "models.protocolOption.tts":
     "OpenAI-compatible speech synthesis (including vLLM-Omni TTS)",
   "models.protocolOption.volcengineAudio": "Volcengine Speech / Agent Plan",

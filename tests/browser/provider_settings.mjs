@@ -58,8 +58,8 @@ try {
   await page.getByRole("button", { name: "Add service", exact: true }).click();
   await page.getByRole("combobox", { name: "Provider", exact: true }).click();
   assert.equal(await page.getByRole("option", { name: "Custom service", exact: true }).count(), 0);
-  assert.equal(await page.getByRole("group", { name: "vLLM-Omni compatible", exact: true }).getByRole("option").count(), 3);
-  for (const name of ["vLLM-Omni video API", "vLLM-Omni segmentation API", "vLLM-Omni depth API"]) {
+  assert.equal(await page.getByRole("group", { name: "vLLM-Omni compatible", exact: true }).getByRole("option").count(), 4);
+  for (const name of ["vLLM-Omni video API", "vLLM-Omni segmentation API", "vLLM-Omni depth API", "vLLM-Omni 3D body API"]) {
     await page.getByRole("option", { name, exact: true }).click();
     assert.equal(await page.getByText("API protocol", { exact: true }).count(), 0);
     assert.equal(await page.getByRole("combobox", { name: "Provider", exact: true }).innerText(), name);

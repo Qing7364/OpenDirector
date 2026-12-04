@@ -43,9 +43,14 @@ export type RegisterMedia = (
   source?: MediaSource,
 ) => Promise<RegisteredMedia>;
 
+const API_PROJECT_ASSET_RE =
+  /^\/api\/creation\/projects\/([0-9a-f-]{8,64})\/assets\/([0-9a-f-]{8,64})\/(?:content|browser-image)$/i;
+
 const isTemporary = (value: unknown): value is string =>
   typeof value === "string" &&
-  (/^(blob|data):/i.test(value) || Boolean(parseAssetSource(value)));
+  (/^(blob|data):/i.test(value) ||
+    Boolean(parseAssetSource(value)) ||
+    API_PROJECT_ASSET_RE.test(value));
 
 /** The saved asset a media field shows: a node's own source or a nested resource's. */
 function savedAssetId(
@@ -131,6 +136,32 @@ export async function transferClipboardMedia(
 ): Promise<CanvasFragment> {
   const copy = structuredClone(fragment);
   const registrations: Promise<void>[] = [];
+  const rewrittenUrls = new Map<string, string>();
+  const recordUrlRewrite = (fromUrl: string, toUrl: string) => {
+    if (!fromUrl || fromUrl === toUrl) return;
+    const targetAsset = parseAssetSource(toUrl);
+    const webTarget = targetAsset
+      ? `/api/creation/projects/${targetAsset.projectId}/assets/${targetAsset.assetId}/content`
+      : toUrl;
+    rewrittenUrls.set(fromUrl, webTarget);
+    const fromAsset = parseAssetSource(fromUrl);
+    if (fromAsset) {
+      rewrittenUrls.set(
+        `/api/creation/projects/${fromAsset.projectId}/assets/${fromAsset.assetId}/content`,
+        webTarget,
+      );
+      rewrittenUrls.set(
+        `/api/creation/projects/${fromAsset.projectId}/assets/${fromAsset.assetId}/browser-image`,
+        webTarget,
+      );
+    }
+    try {
+      const parsed = new URL(fromUrl, "http://127.0.0.1");
+      if (parsed.pathname.startsWith("/api/creation/projects/")) {
+        rewrittenUrls.set(parsed.pathname, webTarget);
+      }
+    } catch {}
+  };
   for (const node of copy.nodes) {
     delete node.data.backendAssetId;
     delete node.data.copiedSourceId;
@@ -169,6 +200,7 @@ export async function transferClipboardMedia(
       }
       registrations.push(
         pending.then((registered) => {
+          recordUrlRewrite(src, registered.src);
           record[key] = registered.src;
           if (record === node.data && key === "src")
             node.data.backendAssetId = registered.assetId;
@@ -185,6 +217,24 @@ export async function transferClipboardMedia(
     (result) => result.status === "rejected",
   );
   if (failed) throw failed.reason;
+  if (rewrittenUrls.size > 0) {
+    const rewriteWebStr = (s: string) => {
+      let cur = s;
+      for (const [oldU, newU] of rewrittenUrls) {
+        if (cur.includes(oldU)) cur = cur.split(oldU).join(newU);
+      }
+      return cur;
+    };
+    for (const node of copy.nodes) {
+      const web = node.data.motion?.web;
+      if (web) {
+        web.html = rewriteWebStr(web.html);
+        web.css = rewriteWebStr(web.css);
+        if (web.script) web.script = rewriteWebStr(web.script);
+      }
+    }
+  }
+  if (media.projectId === targetProjectId) return copy;
   const materialized = new Set<string>();
   for (const node of copy.nodes)
     if (

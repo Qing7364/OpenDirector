@@ -34,11 +34,11 @@ class GenerationProviders(VolcengineGeneration):
 
     def __init__(self, store, transport=None, poll_interval=3, retry_delays=(0.5, 1.0)):
         super().__init__(store, transport, poll_interval, retry_delays)
-        self.minimax_video = MinimaxVideoGeneration(store, transport, poll_interval)
+        self.minimax_video = MinimaxVideoGeneration(store, transport, poll_interval, retry_delays)
         self.bigmodel_video = BigModelVideoGeneration(store, transport, poll_interval, retry_delays)
         self.kling_video = KlingVideoGeneration(store, transport, poll_interval, retry_delays)
         self.higgsfield_open = HiggsfieldOpenGeneration(store, transport, poll_interval, retry_delays)
-        self.vllm_omni = VllmOmniGeneration(store, transport, poll_interval)
+        self.vllm_omni = VllmOmniGeneration(store, transport, poll_interval, retry_delays)
         self.vllm_omni_image = VllmOmniImageGeneration(store, transport, poll_interval)
         self.minimax_image = MinimaxH3Images(transport, poll_interval)
         self.moss_image = MossImages(transport, poll_interval)
@@ -71,6 +71,8 @@ class GenerationProviders(VolcengineGeneration):
             raise ProjectError('视觉分割模型仅用于选区、分割和抠像，请选择生成模型。')
         if input_rules(config)['profile'] == 'vllm-omni-depth':
             raise ProjectError('视频深度模型仅用于深度动作捕捉，请选择生成模型。')
+        if input_rules(config)['profile'] == 'vllm-omni-bodies':
+            raise ProjectError('三维人体模型仅用于视频脱模，请选择生成模型。')
         if input_rules(config)['profile'] == 'vllm-omni-score':
             raise ProjectError('扒谱模型仅用于参照音乐生成，请选择音乐生成模型。')
         adapter = self._profile_adapter(config)
