@@ -1,0 +1,634 @@
+src/i18n/messages/en-US/canvasNodes.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 161-169,173,232-234
+tests/test_tool_tasks.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 5,8-9,15,17,24,843-846,885,907,983-1216
+  s_0ce51aedfdff75::t_5b58f200231ac3 1217-1218
+tests/test_creation_api.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 77-86
+apps/api/src/opendirector_api/motion.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-692
+tests/browser/first_last_frame_connections.mjs
+  s_0ce51aedfdff75::t_dc54c619dfcc59 5,71
+src/canvas/motion/motionPresets.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-786
+packages/core/src/opendirector/application/tool_video_recipes.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 3,10,13,248-356
+  s_0ce51aedfdff75::t_7efd0d73da227f 357
+src/canvas/motion/motionGenerate.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-503
+apps/desktop/tests/environment.test.mjs
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-152
+apps/desktop/src/main.mjs
+  s_0ce51aedfdff75::t_dc54c619dfcc59 8,130,132
+packages/core/src/opendirector/application/creation_history.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 18,187-190,258-261,282,285-287,289-292
+src/canvas/usePendingCanvasReferences.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 99
+tests/browser/multi_selection_references.mjs
+  s_0ce51aedfdff75::t_dc54c619dfcc59 3,98
+tests/test_motion_wave2_wave3.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-701
+tests/browser/canvas_node_titles.mjs
+  s_0ce51aedfdff75::t_dc54c619dfcc59 2,95
+apps/desktop/scripts/smoke.mjs
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1,19,21,24-33,46-84,90,111-115
+src/canvas/canvasArchive.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 228-232,250-288,478,500,510-526
+src/canvas/ChatReferenceEditor.tsx
+  s_0ce51aedfdff75::t_dc54c619dfcc59 52,54-82,1377-1391
+src/canvas/VideoActionEditor.tsx
+  s_0ce51aedfdff75::t_dc54c619dfcc59 13,28,61,111,797-803,1258-1274,1342-1349,1460
+packages/core/src/opendirector/infrastructure/creation_publication.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 22,84,94-97
+src/canvas/CanvasCreationMenu.tsx
+  s_0ce51aedfdff75::t_dc54c619dfcc59 62,95,180,188,212,218,246,253,266
+src/canvas/motion/referenceMedia.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-419
+src/canvas/videoActionRuntime.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 111-112,117-118,149-152,198-207
+tests/browser/creation_ripple.mjs
+  s_0ce51aedfdff75::t_dc54c619dfcc59 47-50,59
+tests/browser/workspace_modes.mjs
+  s_0ce51aedfdff75::t_dc54c619dfcc59 110,115-118,124,130-132,154-169,175-176,179,200-201,339,442-480,758-799,804-807,812-820,822-825,829-840,853-864,866
+tests/test_capability_contract.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 84,91-92
+scripts/check-browser-manifest.mjs
+  s_0ce51aedfdff75::t_dc54c619dfcc59 59
+tests/test_command_version_contract.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-278
+packages/core/src/opendirector/media/processing.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 5,8,258-318,327-328,330-333
+docs/architecture/workspace-modes-rfc.zh-CN.md
+  s_0ce51aedfdff75::t_dc54c619dfcc59 5,16,23,39,41,43,45,47-51,155,241-243,255
+tests/browser/assistant_sessions.mjs
+  s_0ce51aedfdff75::t_dc54c619dfcc59 351-352,361,367
+packages/core/src/opendirector/domain/capability_contract.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 437-438
+src/canvas/selectionPresentation.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 215-217
+requirements.txt
+  s_0ce51aedfdff75::t_dc54c619dfcc59 57-58,60-62
+tests/test_creation_media_publication.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 16,210-255
+src/canvas/useAssistantLayout.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 13,31,34,75
+docs/guides/user-guide.zh-CN.md
+  s_0ce51aedfdff75::t_dc54c619dfcc59 10-11,14-15,59-60,79-82,117,121,141-142,228
+src/canvas/motion/MotionWebStage.tsx
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-1919
+packages/core/src/opendirector/application/motion_skills.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-179
+tests/test_native_runtime.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 122-131,367-394,403-404,409-411,819-820
+src/i18n/messages/zh-CN/canvasShell.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 128-129
+src/canvas/toolTaskText.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 17-18,21-30,34,52-56
+src/i18n/messages/en-US/canvasShell.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 130-131
+src/canvas/GenerationReferenceEditor.tsx
+  s_0ce51aedfdff75::t_dc54c619dfcc59 31,40,59-60,376-384
+tests/browser/provider_settings.mjs
+  s_0ce51aedfdff75::t_dc54c619dfcc59 61-62
+tests/test_fasth3_video_edit.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 4,167-207
+src/canvas/generating.css
+  s_0ce51aedfdff75::t_dc54c619dfcc59 128-129,181
+tests/generationFailureText.test.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 29,32
+docs/development/i18n.md
+  s_0ce51aedfdff75::t_dc54c619dfcc59 114
+tests/motionReferenceMedia.test.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-428
+src/canvas/nodes.css
+  s_0ce51aedfdff75::t_dc54c619dfcc59 99-102
+src/canvas/toolText.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 9,14-22,165-167,290-291
+tests/test_motion_wave1.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-2334
+packages/core/src/opendirector/agent/pi.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 3,8-9,95,97-100
+packages/core/src/opendirector/agent/model_gateway.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 114-115
+src/contracts/creation.schema.json
+  s_0ce51aedfdff75::t_dc54c619dfcc59 2107,2148-2150,2587-2588,3404,3436-3438,3569,3610-3612,4482,4652,4693-4695,4756,4788-4790,4810,4945-4947,5035-5036,5069-5070,5538-5539,5832-5833,5938,5970-5972,9926-9927,10093-10095,10581-10582,10768-10769,10932-10933,11064-11065,11148-11459,11497,11500-11506,11508-11514,11516-11522,11524-11530,11532-11540,11542-11544,11546,11549,11556,11558-11592,11595,11598,11601-11602,11604,11613-11618,11620-11639,11642-11644,11648,11650-11651,11653,11656,11660-11663,11667-11676,11681,11683,11686,11689-11698,11700-11702,11704,11707-11708,11714-11716,11718,11721-11722,11728-11730,11732,11735-11736,11743-11744,11746,11749-11751,11758-11759,11761,11764-11766,11773-11774,11776,11779-11781,11788-11789,11791-11803,11805-11807,11809,11812-11814,11821-11822,11824,11827-11829,11836-11837,11839,11842-11844,11851-12183,12186,12189-12220,12223-12228,12230-12248,12251,12254,12257-12289,12292-12383,12385,12390-12401,12407,12409,12412,12414,12429,12458-12459,12468,12471,12473-12506,12521,12550-12551,12560,12563,12579-12583,12588,12592-12605,12614,12617,12620-12632,12635-12636,12638,12641-12645,12649-12651,12653,12656,12659-12661,12664-12666,12669-12671,12674-12747,12749,12751,12753,12755-12774,12777,12785-12786,12788-12819,12823-12824,12826,12829,12832-12833,12835,12844-12854,12857-12872,12874-12875,12878,12881-12883,12885-12901,12904-12908,12911-12927,12935-12936,12940,12942-12944,12946,12949,12951-13007,13022,13051-13052,13061,13064,13066,13081,13110-13111,13120,13123,13126-13146,13148-13151,13154-13549,14222,14263-14265,14284,14316-14318,14492-14528,20033,20074-20076,20137,20169-20171,20191,20326-20328,20416-20417,20450-20451,22760,22801-22803,23249-23250,24091,24123-24125,24260,24301-24303,25198,25370,25411-25413,25474,25506-25508,25528,25663-25665,25753-25754,25787-25788,26274-26275,26583-26584,26692,26724-26726,30704-32022,32025-32027,32029-32030,32032,32035-32055,32057-32067,32070-32080,32084-32091,32093,32096,32119,32208-32209,32226,32228,32231,32234-32242,32244-32245,32247,32250-32255,32257-32299,32301,32303,32305-32306,32309-32321,32323,32326,32333-32345,32349-32352,32354,32357-32566,32605,32611,32624,32627,32630-32632,32634-32635,32638-32643,32645-32661,32664-32666,32673-32674,32676,32679-32680,32687-32688,32690,32693-32694,32701-32702,32704,32707-32708,32715-32716,32718,32721-32723,32730-32731,32733,32736-32737,32745-32746,32748,32751-32753,32760-32761,32763,32766-32770,32778-32779,32781,32784-32786,32793-32794,32796,32799-32801,32807-32809,32811,32814-32816,32822-32824,32826,32829-32831,32837-32839,32841,32844-32846,32853-32854,32856,32859-32861,32868-32869,32871,32874-32876,32883-32884,32886,32889-32891,32898-32899,32901-32910,32912-32914,32916-32925,32927-32929,32931-32955,32957-32959,32961-32970,32972-32974,32976,32979-32990,32997-32998,33000,33003-33005,33012-33013,33015,33018-33026,33033-33034,33036,33039-33041,33048-33049,33051-33060,33062-33064,33066-33075,33077-33079,33081-33092,33094-33096,33098-33105,33107-33109,33111,33114,33121-33122,33124-33133,33135-33137,33139,33142-33144,33151-33152,33155,33158,33161-33166,33168-33174,33176-33182,33184-33192,33195-33199,33202-33206,33209-33243,33246,33249-33250,33257-33258,33260-33264,33267-33274,33277-33278,33285-33286,33288-33300,33304-33306,33308,33461-33554,35260,35301-35303,35322,35354-35356,35543-35579,41301,41342-41344,41405,41437-41439,41459,41594-41596,41684-41685,41718-41719
+  s_0ce51aedfdff75::t_90788d79da11ec 5068,20449,25786,41717
+.github/workflows/desktop-release.yml
+  s_0ce51aedfdff75::t_dc54c619dfcc59 24-27,29-30,43,47-56
+packages/core/src/opendirector/agent/deepseek.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 62
+packages/core/src/opendirector/application/tool_operations.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 16,20,96-97,114-119
+src/canvas/motion/motion-editor.css
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-3862
+src/canvas/dataBoundary.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 5,600-673,835,853,976,1169-1198
+  s_0ce51aedfdff75::t_2f646fc74325de 1199
+src/canvas/referenceMentions.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 6,24,88-90,100-101,103
+tests/fixtures/omni-capabilities/malformed.json
+  s_0ce51aedfdff75::t_dc54c619dfcc59 449-450,956-957
+tests/test_model_catalog.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 168-178
+.github/workflows/release-checks.yml
+  s_0ce51aedfdff75::t_dc54c619dfcc59 29,63,66-70,76-79,110,115,117-173,201,205,387,397-410
+src/canvas/ProjectSelector.tsx
+  s_0ce51aedfdff75::t_dc54c619dfcc59 499
+scripts/i18n-baseline.json
+  s_0ce51aedfdff75::t_dc54c619dfcc59 2,12
+docs/development/assets/nightly-canvas/README.md
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-15
+src/canvas/clipboardMedia.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 46-48,51-53,139-164,203,220-237
+src/canvas/operations.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 588-602
+src/i18n/messages/en-US/motion.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-287
+src/i18n/messages/zh-CN/canvasWorkspace.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 90,230-231
+src/canvas/connectionPolicy.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 18,26-29
+tests/browser/canvas_notifications.mjs
+  s_0ce51aedfdff75::t_dc54c619dfcc59 80,82
+tests/videoActionRuntime.test.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 45-46,125-146
+src/canvas/toolCatalog.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 4,30,39-40,197-198,456-469
+src/canvas/NodeVersionComposer.tsx
+  s_0ce51aedfdff75::t_dc54c619dfcc59 135-154
+tests/test_motion_generation.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-2015
+docs/development/validation.md
+  s_0ce51aedfdff75::t_dc54c619dfcc59 360-361
+pyproject.toml
+  s_0ce51aedfdff75::t_dc54c619dfcc59 8,15
+src/canvas/providerPresets.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 9-10,28,39,124,130-141,325
+scripts/ci/summarize_checks.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 12,17-18,21-25,27,31-37,43,50-55,57
+src/canvas/motion/localFonts.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-56
+src/canvas/ReferenceThumbnail.tsx
+  s_0ce51aedfdff75::t_dc54c619dfcc59 10,16-19,27-32,44-45,47
+src/i18n/messages/zh-CN/errors.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 83,255-259,267-280,377-379,552
+apps/desktop/src/environment.mjs
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-152
+tests/browser/assistant_chat_references.mjs
+  s_0ce51aedfdff75::t_dc54c619dfcc59 172-176,178-195,198-199,203,212
+apps/desktop/package.json
+  s_0ce51aedfdff75::t_dc54c619dfcc59 3
+tests/browser/cross_canvas_paste.mjs
+  s_0ce51aedfdff75::t_dc54c619dfcc59 4-5,36,38-44,47,130-186,189,191
+docs/guides/cli.md
+  s_0ce51aedfdff75::t_dc54c619dfcc59 60-63,66-68,70,282-346
+tests/browser/assistant_auxiliary_panels.mjs
+  s_0ce51aedfdff75::t_dc54c619dfcc59 140-141
+src/canvas/NodeVersionHistory.tsx
+  s_0ce51aedfdff75::t_dc54c619dfcc59 8,15,19,22,45-50,55-63,229-231,235,241-242,259-261,263,268,291,299,306,312,330,344-369,386,406-413,418,420-422,463-464,469,473,483-485,491-506,508-527,537-541,543-556,570
+src/backend/creationClient.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 105,296,317-347,471,513-519,661-664,667-669,674,680,682,684,686-687,689-690,692-693,821-835,982
+tests/test_self_hosted_queue.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 394-472
+packages/core/src/opendirector/agent/native.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 147
+scripts/verify_install.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 31,33-35,64-66
+src/i18n/messages/zh-CN/canvas.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 36
+tests/test_motion_inspect_v2.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-1066
+packages/agent/motion-skills/README.md
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-30
+src/canvas/motion/MotionCardPreview.tsx
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-88
+packages/core/src/opendirector/application/creation_commands.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 16
+packages/core/src/opendirector/domain/creation/contract_messages.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-70
+src/canvas/pinnedReferenceAssets.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 4-5,22
+tests/test_structure_reference.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-72
+packages/core/src/opendirector/application/motion_generation.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-134
+packages/core/src/opendirector/domain/video_capabilities.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 142-143
+packages/core/src/opendirector/domain/capability_messages.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 14-15
+tests/browser/composer_expansion.mjs
+  s_0ce51aedfdff75::t_dc54c619dfcc59 2,57
+src/canvas/motion/MotionDirectorChat.tsx
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-286
+apps/desktop/tests/packaged-host.test.mjs
+  s_0ce51aedfdff75::t_dc54c619dfcc59 28-31
+docs/development/desktop.zh-CN.md
+  s_0ce51aedfdff75::t_dc54c619dfcc59 21-23,37-39
+packages/core/src/opendirector/application/creation_generation.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 614-620
+tests/test_minimax_video.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 128-151
+  s_0ce51aedfdff75::t_a2e27ecbdc4358 127
+packages/core/src/opendirector/integrations/vllm_omni.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 21,111,113,167,169-171,181
+src/canvas/motion/MotionTimelinePanel.tsx
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-1662
+src/canvas/editorAssembly.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 5,17,32-40,72-87,124-142,165-167,207-216
+  s_0ce51aedfdff75::t_bc13f074924553 217-219
+src/backend/mediaPublication.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 130-150
+src/i18n/messages/en-US/canvas.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 36
+src/canvas/workspace/useWorkspaceTransfer.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1,39,43-50,108,489-491,493-498,500-505,519,525,527-529,532-538,540,542-564,573-585,978-979
+src/i18n/messages/en-US/index.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 21,47
+.github/workflows/nightly.yml
+  s_0ce51aedfdff75::t_dc54c619dfcc59 451
+packages/core/src/opendirector/domain/input_rules.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 78-79
+  s_0ce51aedfdff75::t_091c2295c0927c 77
+tests/motionRunStore.test.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-817
+apps/api/src/opendirector_api/localization.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 17,25-26,87-93,153-183,186-187,247-248,263-264,273-274
+src/canvas/nodeSearch.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 18-20
+packages/core/src/opendirector/application/tool_tasks.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 285-289,517-524,547-548
+packages/core/src/opendirector/application/tool_video_compression.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-56
+packages/core/src/opendirector/integrations/minimax_video.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 15,19,21,134-137,139
+packages/core/src/opendirector/media/blockout.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-535
+src/canvas/motion/motionWebDoc.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-1202
+src/canvas/CanvasNodeView.tsx
+  s_0ce51aedfdff75::t_dc54c619dfcc59 18-20,43,66,102,315-319,347,366-370,372-374,390-392,396-430,554-556
+apps/api/src/opendirector_api/models.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 32
+src/canvas/sharedCanvasClipboard.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-130
+src/canvas/VideoVersionPreview.tsx
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-257
+scripts/run-browser-suite.mjs
+  s_0ce51aedfdff75::t_dc54c619dfcc59 69-71,90
+  s_0ce51aedfdff75::t_b265e558c95663 68
+tests/test_localization.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 50-70,117-126
+  s_0ce51aedfdff75::t_c4fc8050d1fdd0 127-128
+src/canvas/linkedResults.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 47
+src/canvas/motion/motionWebSrcdoc.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-104
+tests/browser/canvas_generation_reference.mjs
+  s_0ce51aedfdff75::t_dc54c619dfcc59 58-61,66-81
+tests/test_creation_assets.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 4,633-658
+  s_0ce51aedfdff75::t_12843c6512ee2d 659-660
+src/canvas/creationTools.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 16
+packages/core/src/opendirector/integrations/model_adapters.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 14,19,24-26,42,118-119,165-170,680,682-684,914-916,965-968,1007-1129,1145-1147
+tests/browser/created_node_focus.mjs
+  s_0ce51aedfdff75::t_dc54c619dfcc59 69-71,73,77,202,204
+packages/core/src/opendirector/application/creation_canvas.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 34-35,1018-1019,1043,1045-1047,1049-1058
+src/canvas/storage.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 44
+src/canvas/workspace-modes.css
+  s_0ce51aedfdff75::t_dc54c619dfcc59 96-117
+tests/test_ci_summary.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 13,32,37,40,49-50,57-58,63,65,71-72,84,113,119-134
+src/i18n/messages/zh-CN/models.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 93-96,140-142
+apps/api/src/opendirector_api/main.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 12,25-26,35,72,74,94,98,103,109,116-121,364-370
+tests/browser/canvas_text_markdown.mjs
+  s_0ce51aedfdff75::t_dc54c619dfcc59 139
+src/backend/rules.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 92,120-123,191-194,629-630
+tests/fixtures/omni-capabilities/full.json
+  s_0ce51aedfdff75::t_dc54c619dfcc59 486-487
+src/canvas/CanvasIcon.tsx
+  s_0ce51aedfdff75::t_dc54c619dfcc59 119-126,221,315-320
+src/canvas/CanvasToolRail.tsx
+  s_0ce51aedfdff75::t_dc54c619dfcc59 4-8,11,13,17,19,26-28,49,59-76,83-84,97-99
+src/canvas/motion/motionAudioMixer.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-242
+src/canvas/NodeComposer.tsx
+  s_0ce51aedfdff75::t_dc54c619dfcc59 8,10,421-430,768,770-782,798-810
+  s_0ce51aedfdff75::t_59ea950d10e3b8 811-812
+src/i18n/messages/zh-CN/assistant.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 79-80,83,146-148
+tests/motionAudioMixer.test.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-241
+src/i18n/messages/zh-CN/motion.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-287
+tests/browser/reference_drag_performance.mjs
+  s_0ce51aedfdff75::t_dc54c619dfcc59 7-8,17,117,139-148,216
+setup.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 21
+tests/browser/canvas_toolbar_topbar.mjs
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-179
+packages/core/src/opendirector/integrations/chat_completions.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 5,16-17,19-26,44-174,176-181,185-200,204,211-215,225-438,440-444,446,457-460,469,480-489,492,499-500,502-519,522,527,529-560,565-567
+packages/core/src/opendirector/media/rasterizer.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-104
+tests/canvasSelectionPresentation.test.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 99-128
+src/canvas/toolReasonText.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 24-25
+apps/desktop/scripts/prepare-runtime.mjs
+  s_0ce51aedfdff75::t_dc54c619dfcc59 39-45,59-61
+packages/core/src/opendirector/application/creation_assets.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 10,26-29,296-300,399,403-405,411-423,429-473
+src/canvas/ModelCapabilityCard.tsx
+  s_0ce51aedfdff75::t_dc54c619dfcc59 81
+src/canvas/motion/MotionEditor.tsx
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-2329
+tests/mediaPublication.test.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 234-373
+tests/test_motion_reference_assets.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-1235
+src/canvas/useFloatingAssistant.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 16,21,53-54,69,73,118-129,139-143,183-187,198-203,257-261,283
+docs/architecture/capability-contract.md
+  s_0ce51aedfdff75::t_dc54c619dfcc59 97
+public/fonts/LICENSE-fusion-pixel.txt
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-96
+tests/browser/motion_studio.mjs
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-250
+src/i18n/messages/zh-CN/canvasNodes.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 154-162,166,220-222
+packages/core/src/opendirector/application/motion_runtime/motion-runtime-core.js
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-2017
+tests/creationClient.test.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 113-144,1917-1947
+  s_0ce51aedfdff75::t_8852b8acf8d43f 1948
+packages/core/src/opendirector/media/system_fonts.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-267
+src/canvas/model.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 29-33,46-47,254,422,436,488,554-556
+tests/browser/creation_asset_list.mjs
+  s_0ce51aedfdff75::t_dc54c619dfcc59 262-263,265-266,297
+src/canvas/workspace.css
+  s_0ce51aedfdff75::t_dc54c619dfcc59 932,934-945,947-948,952-954,963,967,969-971,989,1095-1096,1098,1845-1847,1849-1850,1853-1854
+packages/core/src/opendirector/integrations/volcengine.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 45-60,62,67,96-102
+scripts/ci/select_checks.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 12-22,71-73,83-88
+tests/browser/manifest.json
+  s_0ce51aedfdff75::t_dc54c619dfcc59 191-194,262-266,272-276,725-733
+packages/core/src/opendirector/domain/creation/generation.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 449-450
+packages/agent/motion-skills/motion-director/references/visual-recipes.md
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-143
+.github/workflows/desktop-installers.yml
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-162
+packages/core/src/opendirector/domain/model_connection.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 13
+src/canvas/ModelServiceForm.tsx
+  s_0ce51aedfdff75::t_dc54c619dfcc59 50,150,590-591
+  s_0ce51aedfdff75::t_fb370fc3680d13 592
+src/canvas/workspace/useWorkspaceRuntime.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 25,215
+packages/core/src/opendirector/agent/tools.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 5-7,26,82,200-235,238,253-254,283-284,351-388,400-411,437-441,456-479,493-696,750-757
+src/canvas/workspace/WorkspaceView.tsx
+  s_0ce51aedfdff75::t_dc54c619dfcc59 69,111,117,175-176,642,828,941,1069-1072,1312,1317-1341,1352-1374,1893,1943,2182,2281,2713-2721,3033-3078
+MANIFEST.in
+  s_0ce51aedfdff75::t_dc54c619dfcc59 5,9
+scripts/ci/python_shards.json
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-57,60-179
+  s_0ce51aedfdff75::t_2a811cbdfd9f80 58-59
+tests/motionTimelineLayout.test.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-449
+packages/agent/motion-skills/motion-director/references/visual-craft-and-choreography.md
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-85
+tests/test_creation_node_versions.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 421,426-427
+tests/test_installation.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 97-135
+packages/core/src/opendirector/application/motion_reference_assets.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-927
+src/canvas/motion/motionWebApiAssets.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-210
+tests/browser/locale.mjs
+  s_0ce51aedfdff75::t_dc54c619dfcc59 19,25-52,63,72
+packages/core/src/opendirector/domain/creation/commands.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 2-3,8,14,182-206,309-310,344-350,425-427,457-458,475-476,483-500,534,597,727-729
+  s_0ce51aedfdff75::t_e0992a68d7c1a5 752
+  s_0ce51aedfdff75::t_f3471d22361098 730-731
+tests/fixtures/omni-capabilities/absent.json
+  s_0ce51aedfdff75::t_dc54c619dfcc59 25-26,154-155,358-359
+tests/providerPresets.test.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 70-94
+tests/test_agent_gateway.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 67-71,79-148,425-434
+tests/toolCatalog.test.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 13,355-385,499-510
+  s_0ce51aedfdff75::t_19f515f8597295 511
+packages/core/src/opendirector/cli.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 14,40,62,70,156-454,487-567,575-582,644-649,1412-1420,1438-1441,1554-1558,1606-1611,1617-1618,1623-1638
+packages/core/src/opendirector/domain/creation/models.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 16,147
+src/i18n/messages/en-US/canvasWorkspace.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 90,236-237
+tests/browser/canvas_png_alpha.mjs
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-96
+packages/core/src/opendirector/domain/creation/validation.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 9,40-42,48-49
+tests/browser/workspace_mode_performance.mjs
+  s_0ce51aedfdff75::t_dc54c619dfcc59 136
+src/i18n/messages/zh-CN/tools.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 3-10,221-223,266-273
+src/canvas/useCanvasReferences.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 305-308,314,320
+tests/assistantToolText.test.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 28-52
+src/backend/creationProjection.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 56-57,143-145,150-151,166,168,170,172-173,176,183-194,412-439,1193,1201,1206-1219,1234,1237,1377-1412,1546,1552-1557,1561,1672,1760
+tests/fixtures/omni-capabilities/partial.json
+  s_0ce51aedfdff75::t_dc54c619dfcc59 485-486,1033-1034,1422-1423,1798-1799
+packages/core/src/opendirector/integrations/web_search.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-438
+src/i18n/messages/en-US/assistant.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 80-81,84,148-150
+packages/core/src/opendirector/integrations/generation_errors.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 23
+tests/test_model_gateway.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 191-229
+packages/core/src/opendirector/application/motion_director_agent.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-3898
+tests/test_pi_runtime.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 4,6,241-273
+src/canvas/nodeTitle.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 18
+packages/core/src/opendirector/application/creation_node_versions.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 13,51-72,77-86,89,94,120-124,135-139,151,160-162,166,170-171,173-180,198,210-211,213,215-217,219-220,223-274,279,282,286,288-290,294-295
+tests/browser/canvas_creation.mjs
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1,3-13
+tests/test_a2_repros.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-88
+apps/api/src/opendirector_api/creation.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 37,108-112,255-256,294,309-310
+apps/desktop/scripts/smoke-window.mjs
+  s_0ce51aedfdff75::t_dc54c619dfcc59 54-65,239,241-243,248,260-262,314,319,326-328,434,437-442,456-483,490
+src/i18n/messages/zh-CN/index.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 20,44
+packages/core/src/opendirector/domain/creation/canvas.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 46,78,242-245,278
+packages/core/src/opendirector/integrations/motion_image_gen.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-522
+tests/browser/node_versions.mjs
+  s_0ce51aedfdff75::t_dc54c619dfcc59 224,234,396,398,409,503,651,792-805,807-866,868,871-883,952,970-971
+tests/test_ci_layers.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 126-205
+tests/test_creation_workflow.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 452-543
+src/i18n/messages/en-US/tools.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 2-9,237-239,284-291
+vite.config.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-2,4-103,131
+docs/development/release.md
+  s_0ce51aedfdff75::t_dc54c619dfcc59 17
+tests/browser/timeline_node_output.mjs
+  s_0ce51aedfdff75::t_dc54c619dfcc59 143
+tests/test_ci_scope.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 72-89,140,146-148,180,302-303,307-309,311-326
+src/canvas/NodeSelectionToolbar.tsx
+  s_0ce51aedfdff75::t_dc54c619dfcc59 123,456-461
+src/canvas/assistantToolText.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 26-31,42
+src/canvas/workspace/useWorkspaceEditor.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 17-21,45,73-98,145-148,155,215,221-223,273,275-277,283,326-330,339,345-416,560,566-567
+tests/test_blockout.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-202
+docs/guides/user-guide.md
+  s_0ce51aedfdff75::t_dc54c619dfcc59 10-11,14-15,59-60,92-95,117,121,141-142,228
+tests/toolReasonText.test.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 16-19
+packages/core/src/opendirector/application/tool_context.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 14-15,48,60,123-127
+  s_0ce51aedfdff75::t_64f4a00f0ea6f2 128
+src/canvas/motion/motionRunStore.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-1221
+packages/core/src/opendirector/domain/creation/editors.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 491,551-554,556,642-772,774
+tests/browser/canvas_clipboard_order.mjs
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-56
+tests/toolTaskText.test.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 18-25,48-73
+tests/browser/heif_import.mjs
+  s_0ce51aedfdff75::t_dc54c619dfcc59 119-120
+scripts/ci/check_test_layers.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 12-31,88-145,148-151,157-176
+docs/development/desktop.md
+  s_0ce51aedfdff75::t_dc54c619dfcc59 21-23,37-39
+tests/clipboardMedia.test.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 135-144
+tests/browser/node_connections.mjs
+  s_0ce51aedfdff75::t_dc54c619dfcc59 324,417-435,482,484-487
+tests/test_video_blockout.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-772
+tests/test_video_compression.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-88
+build_backend.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 26-29,31-33
+docs/development/generation-impact-validation.md
+  s_0ce51aedfdff75::t_536e2a29bc7f18 339
+  s_0ce51aedfdff75::t_907b255fe99094 341,361,363
+  s_0ce51aedfdff75::t_33753fda23533a 323-338,340,342,362,364-367
+  s_0ce51aedfdff75::t_c1ebbe23374475 343-360
+src/canvas/motion/MotionInspectorPanel.tsx
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-865
+src/canvas/workspace/workspaceChrome.tsx
+  s_0ce51aedfdff75::t_dc54c619dfcc59 115,137,145
+tests/motionApiAssets.test.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-99
+packages/core/src/opendirector/application/model_catalog.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 8,20-21,99-102
+packages/core/src/opendirector/domain/capabilities.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 16,36-37,101-102,111-140
+  s_0ce51aedfdff75::t_9194e315bdd3c0 141-142
+packages/agent/motion-skills/motion-director/SKILL.md
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-32
+src/canvas/motion/motionTimelineLayout.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-941
+tests/browser/canvas_selection_history.mjs
+  s_0ce51aedfdff75::t_dc54c619dfcc59 157
+packages/core/src/opendirector/application/motion_web_render.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-3897
+package.json
+  s_0ce51aedfdff75::t_dc54c619dfcc59 3
+packages/core/src/opendirector/media/structure_reference.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-71
+packages/agent/motion-skills/motion-director/references/web-motion-cookbook.md
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-160
+src/canvas/workspace/useWorkspaceInteraction.tsx
+  s_0ce51aedfdff75::t_dc54c619dfcc59 826
+src/i18n/messages/en-US/models.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 107-109,163-165
+packages/core/src/opendirector/application/creation_media_publication.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 2-5,8-10,13-15,41-47,62,85-86,90,97-338
+docs/development/ci-failures.md
+  s_0ce51aedfdff75::t_dc54c619dfcc59 34-35,50-56
+  s_0ce51aedfdff75::t_b277102b9d46b5 57
+tests/motionEditability.test.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-497
+packages/core/src/opendirector/agent/gateway.py
+  s_0ce51aedfdff75::t_e0992a68d7c1a5 175
+  s_0ce51aedfdff75::t_dc54c619dfcc59 18,45,50-79,115,165,172-173
+packages/core/src/opendirector/application/motion_runtime/motion-runtime-base.css
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-126
+packages/core/src/opendirector/integrations/providers.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 37,41,74-75
+docs/architecture/unified-project.md
+  s_0ce51aedfdff75::t_dc54c619dfcc59 154-163
+docs/development/lessons.md
+  s_0ce51aedfdff75::t_dc54c619dfcc59 15-20,57-62,163,195-206
+src/canvas/node-editors.css
+  s_0ce51aedfdff75::t_dc54c619dfcc59 102
+src/i18n/messages/en-US/errors.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 117-118,333-337,346-359,482-485,720
+packages/core/src/opendirector/infrastructure/creation_projects.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 69
+tests/test_cli.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 721-723,729-995
+src/canvas/desktop-chrome.css
+  s_0ce51aedfdff75::t_dc54c619dfcc59 4,9-15,22,225,235-237
+packages/core/src/opendirector/infrastructure/creation_commit_log.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 9,11,26,43-46,59-112,116-126,128-136,151,156-159,168-171,180-187,193-198,200-202,208-211,213-216,218,225-226,230,418,424-432,443,497-512,515-519,522-530
+tests/test_motion_document.py
+  s_0ce51aedfdff75::t_dc54c619dfcc59 1-268
+src/contracts/generated.ts
+  s_0ce51aedfdff75::t_dc54c619dfcc59 220,274,375,390,509,512-513,588,602,1006,1072,1085,1093-1117,1125-1202,1225-1236,1432-1433,1460-1464,2097,2103,2105,2336,2390,2491,2506,2625,2628-2629,2704,2718,3122,3187,3200,3208-3232,3240-3317,3340-3351,3547-3548,3575-3579,4212,4218,4220
+  s_0ce51aedfdff75::t_90788d79da11ec 500,515,2616,2631
+src/canvas/node-version-history.css
+  s_0ce51aedfdff75::t_dc54c619dfcc59 76,85,89-111,346-601
+docs/guides/openai-images.md
+  s_0ce51aedfdff75::t_dc54c619dfcc59 50
+apps/desktop/package-lock.json
+  s_0ce51aedfdff75::t_524a8e0a52d9c4 3,9
+package-lock.json
+  s_0ce51aedfdff75::t_025c03c34b4986 3,9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.16",
+  "base_commit_sha": "3a336698bd31a97c9e9e459877c9288e1ea0b980",
+  "prompts": {},
+  "sessions": {
+    "s_0ce51aedfdff75": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20ae6-0b61-7891-bbf2-04c875199b67",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "qingpeng <qing.peng@zoom.us>"
+    }
+  }
+}
