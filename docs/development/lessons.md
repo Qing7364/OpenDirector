@@ -6,6 +6,24 @@ When implementing or reviewing a change, trace the affected behavior from its en
 
 When work exposes a consequential risk or a recurring problem, add a lesson or update an existing one with the trigger, failure, suggested check, and a verifiable issue, PR, or commit. Add evidence when a problem recurs. Move requirements proven durable in practice into the validation guide, and revise or remove outdated lessons. Do not count distinct defects as repetitions of the same problem, or add a lesson for every routine fix.
 
+## Passing local tests does not register them in CI
+
+- **Trigger / 触发：** Adding, renaming or deleting Python test modules when CI selects files through shard rules. / CI 通过分片规则选择文件时，新增、重命名或删除 Python 测试模块。
+- **Evidence / 证据：** [PR #685 review](https://github.com/ThinkFlowLab/OpenDirector/pull/685#discussion_r4809603999) found that `test_nextlabs_upload.py` and `test_opendev_magi.py` passed locally but were absent from `scripts/ci/python_shards.json`. Focused execution and pytest collection did not prove that CI selected them. / 两个模块本地通过，但未登记进分片清单；定向测试通过或成功收集用例不能证明 CI 会执行它们。
+- **Check / 检查：** After [PR #700](https://github.com/ThinkFlowLab/OpenDirector/pull/700), unlisted modules are discovered into default core. Maintain explicit agent-cli/media assignments and renamed or deleted listed paths according to dependencies and responsibility, preserving alphabetical ordering. Run the full module inventory assertion and inspect the selected shard using the [validation commands](validation.md#python-shard-registration). Each module must occur exactly once in the resolved inventory. Compare unrelated failures against the target base and link their tracking issue; do not weaken the assertion or report a failing inventory as passed. / PR #700 后未列出的模块自动归入默认 core；按依赖和职责维护 agent-cli/media 的显式登记及已登记路径的重命名或删除，保持字母排序；运行完整模块清单断言并检查分片选择结果，确保每个模块恰好登记一次。无关失败需对照目标基线并链接跟踪记录，不能放宽断言或把失败报告为通过。
+
+## Failed-job reruns reuse successful job results
+
+- **Trigger / 触发：** A required check reads artifacts named for the current attempt after only failed jobs are rerun. / 只重跑失败 job 时，汇总门禁尝试读取以当前 attempt 命名的产物。
+- **Evidence / 证据：** In [PR #761 Attempt 2](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/48049244148/job/147435170151), the browser retry passed and the Python shard results carried forward. No Python artifact matched attempt 2, leaving the aggregate without its inventory file. / 浏览器重跑通过，Python 分片沿用成功状态。按第 2 次 attempt 查不到 Python 产物，汇总检查因缺少清单而失败。
+- **Check / 检查：** Keep inventory checks and execution evidence in the job that produces them. Verify that the required check uses upstream results alone and still rejects failures and unexpected skips. / 在生成清单和执行证据的 job 内完成相应核对。验证必需门禁仅依赖上游状态，并继续拒绝失败和意外跳过。
+
+## Incremental style edits must use the property owner
+
+- **Trigger:** A saved CSS change succeeds but repeated inspection or export does not show its intended effect.
+- **Evidence:** In [RFC #678](https://github.com/ThinkFlowLab/OpenDirector/issues/678) real-model validation, the Agent repeatedly reduced CSS opacity on a clip wrapper and exported again. The runtime sets that wrapper's opacity on every seek. The [Chrome regression](../../tests/test_motion_inspect_v2.py) verifies that wrapper CSS values 0.1 and 0.8 both render at opacity 1, while a shared clip patch produces 0.4 and an inner element retains its own CSS opacity.
+- **Check:** Document runtime-owned properties with their supported editing operation. Use scoped inspection to confirm the rendered change before export; a committed source edit alone does not prove a visual change. / 对运行时控制的属性说明正确编辑入口，通过局部检帧确认实际效果；源码保存成功不代表视觉修改已经生效。
+
 ## Parameter IDs can encode the environment rather than the scenario
 
 - **Trigger:** Comparing collected test IDs or per-test timing evidence across platforms or dependency versions.
@@ -20,6 +38,8 @@ When work exposes a consequential risk or a recurring problem, add a lesson or u
 
 ## Model capabilities and requests can diverge
 
+- **Storage prerequisite follow-up:** [PR #726's core check](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/47777328294/job/146487943651) reproduced an Ark TOS requirement blocking a self-hosted FastH3 video reference. The preparation method was inherited by other adapters. Scope transport prerequisites to the active protocol and test both self-hosted admission without TOS and Ark rejection before admission without its storage. / **存储前置检查补充：** 公共素材准备方法可能被其他适配器继承；传输配置要求应限定实际协议，同时验证自托管视频无需 TOS、方舟缺少配置时不接受任务。
+
 - **Trigger:** Creating a generation node, configuring model capabilities, or constructing a provider request.
 - **Lesson:** Defaults, reference slots, and request parameters can fail at different layers. Commit `f623fedd` corrected node defaults that did not match the adapter; `f9e358cf` filled the last-frame slot for models that support it; `1bafbbd6` corrected an integer duration sent to Ark as a float.
 - **Check:** Trace representative input from the relevant UI or Agent entry point through backend validation to the provider request. Check that unsupported input does not create a job. Distinguish protocol mocks from real service evidence.
@@ -27,8 +47,11 @@ When work exposes a consequential risk or a recurring problem, add a lesson or u
 
 - **Reference merge follow-up:** Combining [#308](https://github.com/ThinkFlowLab/OpenDirector/pull/308) with #266 could merge cleanly while selecting capabilities from followed references and counting limits from followed plus pinned references. Use the same prepared reference list for both checks; verify pinned-only, mixed and duplicate-asset inputs after reopening. / **参考素材整合补充：** 能力选择和数量限制共用一次计算的请求素材，检查重开后的固定素材、混合素材及相同资产的去重；Git 自动合并成功不能证明两处使用相同输入。
 - **Reference-role query follow-up:** Integrating [#541](https://github.com/ThinkFlowLab/OpenDirector/pull/541) into [#480](https://github.com/ThinkFlowLab/OpenDirector/pull/480) reproduced a valid `keyframe` reference failing the impact report's narrower role enum; the earlier `control` integration needed the same correction. Share the role type between saved references, resolved inputs and report edges. Exercise a real command-created reference through HTTP query serialization, and verify that changing its time invalidates the adopted input while preserving the accepted snapshot and pinned-reference boundary.
+- **Reference-limit query follow-up:** After main removed the global 64-reference cap, impact analysis still classified 65 valid text references as unresolved. Check query-side guards when acceptance rules change, using inputs that pass current submission validation; keep query resource budgets separate from provider input limits. / **参考上限查询补充：** 接受规则取消全局上限后，查询中的旧判断仍可能拒绝合法输入。合并时用通过当前提交校验的参考验证查询，区分查询资源预算与模型输入限制。
 
 ## Operations across boundaries can lose identity or context
+
+- **Manifest-read follow-up:** Investigating [PR #726](https://github.com/ThinkFlowLab/OpenDirector/pull/726), a local Windows browser run hit `PermissionError` while scanning `project.json`. The scan omitted the still-existing project and a negative lookup returned 404. Retry permission denials within a fixed bound and preserve terminal I/O failures when the catalog cannot prove absence; incomplete scans must not authorize a duplicate project. [HTTP regressions](../../tests/test_catalog_read_failures.py) cover recovery, persistent failures, real missing IDs, creation and readable neighboring projects. / **清单读取补充：** 扫描时短暂拒读不能等同于工程不存在；有限重试后仍失败，应报告存储问题。目录未读全时不能据此创建重复标识的工程，同时保留真实缺失和其他可读工程的正常行为。
 
 - **Trigger:** Importing a project, referencing assets across conversation turns, or switching projects during a run.
 - **Lesson:** Commit `e8c29c9b` fixed provenance and creation-order problems in a canvas archive round trip; `44857448` fixed asset context across turns; `00d8899c` fixed Agent runs stopping when switching projects. These are different defects, but each shows that the current display alone cannot establish state and context.
@@ -36,6 +59,7 @@ When work exposes a consequential risk or a recurring problem, add a lesson or u
 - **Preview follow-up:** [PR #465](https://github.com/ThinkFlowLab/OpenDirector/pull/465) initially opened the project for a prompt rewrite, which could contend with the browser's edit lease. A rewrite reads the saved snapshot and has no durable job to recover. Verify it can finish under a separate session and that a browser disconnect closes the server-side request.
 - **Async projection follow-up:** PR #193's structured-editor CI failure prompted a real-browser delayed-read regression. An older background projection could finish after an acknowledged editor save and restore an obsolete CAS basis, making the next save/publication fail. Recheck the editor transaction and captured snapshot at completion before installing either changed or apparently identical content. Keep publication versions fixed, test the actual save/retry/provenance path with a deterministic interleaving, and retain the original CI failure rather than treating a longer timeout or a rerun as its explanation.
 - **Publication lock follow-up:** [#562](https://github.com/ThinkFlowLab/OpenDirector/pull/562) exposed task polling failing during publication. [#539](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/46222060697/job/141218914874) exposed the same contention in upload staging before a timeline save. While a same-project publication is paused after journaling, exercise task reads and upload staging through HTTP. Staging uses its own handle lock and still validates the edit lease. Asset registration and timeline saves continue to use the project write rules. / **发布锁补充：** 在同一工程写入日志后暂停发布，经 HTTP 检查工具任务读取与素材暂存。暂存使用独立的句柄锁并验证编辑租约，素材登记和时间线保存仍走工程写入规则。
+- **Generation recovery follow-up:** [PR #685](https://github.com/ThinkFlowLab/OpenDirector/pull/685) exposed a read-only directory lookup in accepted-job recovery taking the writable catalog path while another job published. Pause an actual publication after journaling and recover an already accepted job; require the directory read to use the published manifest and the resumed job to produce exactly one result. Keep write-side locking and version checks intact. / **生成恢复补充：** 已接受任务恢复时的只读目录查询曾误走可写目录路径，与其他任务发布争锁。暂停已写入日志的真实发布，再恢复已接受任务；检查其读取已发布清单并且只生成一次结果，同时保留写入锁及版本校验。
 - **Media representation follow-up:** [Issue #282](https://github.com/ThinkFlowLab/OpenDirector/issues/282) exposed copy/export paths that read displayed pixels and archive imports that displayed unsupported original bytes. A browser preview and an original asset need distinct read paths while retaining the same asset identity. Verify original bytes through download, fresh publication, cross-project paste fallback and archive round trips, including the first display after import. [PR #287 review](https://github.com/ThinkFlowLab/OpenDirector/pull/287#pullrequestreview-5857373679) also exposed missing MIME-extension mappings and a fallback that could name preview PNG bytes as HEIC. Carry the expected original type into readers, reject a missing original, and check timeline/FCPXML packages as well as canvas archives.
 
 - **Upload acknowledgement follow-up:** Investigating [PR #287's camera sample](https://github.com/ThinkFlowLab/OpenDirector/pull/287#pullrequestreview-5868923062) reproduced a failed preview being swallowed into a successfully saved empty generation item. Require a usable preview before completing a HEIF import, and assert the failure leaves the original registered without creating an empty item. Slow uploads also crossed the first save acknowledgement: default expansion and model display labels were mistaken for user edits. Compare effective settings while retaining actual content, model, frame-selection and lock conflicts; exercise upload into a newly created node and its reference composer before the first save finishes.
@@ -53,6 +77,13 @@ When work exposes a consequential risk or a recurring problem, add a lesson or u
 - **Evidence:** [PR #380](https://github.com/ThinkFlowLab/OpenDirector/pull/380) reproduced delayed assistant reads closing the project picker and ending new-project renaming. Project creation and opening succeeded; the chat's readiness effect moved focus and triggered the other controls' dismissal handlers.
 - **Check:** Hold the assistant read until the project picker or name editor is active, then release it and verify that both the control and its focus remain. Preserve focus requested by explicitly opening chat or changing conversations, while respecting a later user focus change. Distinguish a controlled reproduction from proof of the original CI event order.
 - In a narrow chat, dismissing the pending canvas references on pointer-down moved a result button before pointer-up. The click landed on the card and never reached the button. Exercise a real pointer click after returning from a selected canvas node and verify that the node becomes visible again. / 窄屏聊天曾在按下鼠标时收起待引用面板，使结果按钮在松开鼠标前移位。回归应从已有选区的画布返回对话，实际点击结果按钮，并检查对应节点是否重新进入视口。
+- **Clipboard follow-up:** Chromium can target a prior DOM selection when the canvas already owns focus. A toast, project title, or file picker input can receive the clipboard event even though the canvas is the active element. Check both the active element and selection. Use real copy, cut, and paste keystrokes after moving focus between the canvas and a text field. [Browser regression](../../tests/browser/canvas_system_clipboard.mjs)
+
+## Clipboard HTML parsing stays outside the browser document
+
+- **Trigger:** Reading HTML from the system clipboard before deciding what to paste.
+- **Evidence:** [CodeQL on PR #698](https://github.com/ThinkFlowLab/OpenDirector/runs/145564305656) flagged assignment of clipboard HTML to a template element.
+- **Check:** Parse the clipboard string into a data tree without a browser document. Verify known markers, mixed text and images, and inline image paste with the [parser tests](../../tests/canvasSystemClipboard.test.ts) and the real browser clipboard.
 
 ## Pointer capture does not transfer keyboard focus
 
@@ -91,11 +122,19 @@ When work exposes a consequential risk or a recurring problem, add a lesson or u
 - The subject-library and video-review checks in Nightly run 45572808123 reached their persisted-state assertions before the lazy previews were ready. After fitting the canvas, wait for the target image to load or the video to load metadata, then verify the dimensions or duration. [Nightly run 45572808123](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/45572808123/job/139063347523)
 - [Nightly run 46322961844](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/46322961844/job/141535114491) reached a subject image fingerprint check after the element mounted but before its source was ready. Wait for a nonempty source and decode before reading bytes. The same run's history dialog test intercepted a save on a clean canvas. Make a real edit before testing the pending or failed save states, since the save queue skips unchanged content.
 
+## Keyboard picker tests need an established event subscription
+
+- **Trigger:** A test starts `waitForEvent("filechooser")` alongside an immediate keyboard activation.
+- **Evidence:** [Nightly run 47300922130](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/47300922130/job/144931968554) timed out after the upload button's focus assertion passed. A local Chromium probe with Playwright 1.58.2 reproduced the missing event by delaying interception enablement by 150 ms; keeping the subscription active before navigation preserved the event and the bilingual upload's original bytes. The unmodified narrow interaction passed 25 local repetitions, so the probe demonstrates a possible failure mechanism, not the exact CI schedule.
+- **Check:** Keep chooser observation active for the page lifetime, retain the keyboard focus assertion and verify exactly one chooser plus persisted bytes. Preserve complete script logs and bounded input events, screenshots and traces on failure. A rerun or a longer timeout alone does not explain a missing chooser.
+
 ## Browser clock pauses must precede short-lived observations
 
 - **Trigger:** Freezing browser time to inspect a short-lived response in both languages.
 - **Evidence:** [Nightly run 44645615189](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/44645615189/job/135987292433) failed at `capability_discovery.mjs:517`: `pauseAt(new Date())` targeted a time already behind the running browser clock.
 - **Check:** Pause at a future time with command-transport headroom, realign the paused wall clock with the HTTP fixture, and only then request the observation. Advancing to the pause target after receiving it can expire it. Keep explicit expiry assertions and exercise the production preview; a passing rerun alone does not explain the original failure.
+- **Reload and tooltip follow-up:** [Nightly run 48041344661](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/48041344661/job/147391169815) missed the composer pause tooltip. A controlled six-second delay before hovering reproduced its timeout against a five-second observation. Freeze before requesting the observation, advance initialization timers until the reloaded node exists, then advance the tooltip timer and explicitly expire the observation. A locally passing ordinary run does not establish the original hosted event order.
+- **Frozen timer follow-up:** [Run 48200144429](https://github.com/wangtiance/OpenDirector/actions/runs/48200144429/job/147950087767) recorded a fresh pause observation and native pointer entry, but no tooltip after one 250 ms clock advance. Delaying the tooltip callback from 200 to 500 ms reproduced the same timeout locally. Poll the actual visible notice while advancing browser time, then test expiry separately; real-time locator waits cannot advance a frozen timer. The controlled delay demonstrates the test hazard without establishing the exact hosted callback order.
 
 ## Native permission plans are not committed permissions
 
@@ -186,6 +225,7 @@ When work exposes a consequential risk or a recurring problem, add a lesson or u
 - **Trigger:** Adding defaulted fields to a model nested inside immutable job inputs or commands.
 - **Lesson:** [PR #563](https://github.com/ThinkFlowLab/OpenDirector/pull/563) added video and audio codec facts. Serialization inserted null codec fields into historical job inputs, changing their fingerprints and blocking project reads.
 - **Check:** Validate saved snapshots and command receipts from both sides of the schema change. Preserve the distinction between absent fields and explicitly stored nulls when either form is already part of a fingerprint. Verify that changed contents still fail integrity checks.
+- **Rejected receipt follow-up:** [PR #636 review](https://github.com/ThinkFlowLab/OpenDirector/pull/636#discussion_r4767630305) found that a rejected command can write a fingerprint the older reader cannot verify even when the project snapshot stays unchanged. Test rollback with the rejection as the latest record, and verify same-ID replay and changed-input conflicts after reopening. For legacy-compatible rejections with materialized reference orders, finish recovery of a pending version 2 journal on the patched build before switching to an older build.
 
 ## A harness's own sandbox can block the CLI's path back to the app
 
@@ -199,8 +239,38 @@ When work exposes a consequential risk or a recurring problem, add a lesson or u
 - **Lesson:** [#645](https://github.com/ThinkFlowLab/OpenDirector/issues/645) needed `generation.submit` to require the origin node version. Commit records also store rejected commands and are parsed with the same models on load, so a submission rejected for that missing version would make the project unreadable if the parser required it.
 - **Check:** Enforce new preconditions in `validate_command` against the project, and keep parse-time rules unchanged for recorded commands. Verify that a command rejected under the old rule still parses.
 
+## One provider key can reach several incompatible bases
+
+- **Trigger:** Wiring a second Ark speech model into an adapter whose preset already pointed at the Agent Plan base.
+- **Lesson:** Issue #650's probe measured the same key on both bases: `/api/plan/v3` answered `404 UnsupportedModel` for `doubao-seed-audio-1-5-261128` while `/api/v3` served it. Inline reference support also differed per media type: `data:audio/mp3;base64` was accepted, `data:video/mp4;base64` was rejected with "base64 data URLs are not supported for video_url", and `data:audio/mpeg` was rejected because only the `mp3` and `wav` subtypes are allowed. A profile that published both would have reached the user as a provider `400` after the input was already accepted.
+- **Check:** Probe the real service per model before publishing capabilities, and publish only the measured operations. Refuse the known-incompatible base in `validate()` with a stable error code instead of forwarding a confusing `404`, and keep one response parser per artifact shape. Verify the built request body, the rejected base and one durable job with real bytes; a payload unit test alone would not have found the base mismatch.
 ## GUI-launched desktop apps do not inherit the user's shell PATH
 
 - **Trigger:** Launching the packaged desktop app from macOS Finder/Dock or a desktop launcher and probing an external CLI harness whose entry point uses `#!/usr/bin/env <interpreter>`.
 - **Lesson:** Finder launches OpenDirector with `launchd`'s minimal `PATH` (`/usr/bin:/bin:/usr/sbin:/sbin`). Even when fallback discovery finds `~/.pi/agent/bin/pi`, the npm entry script invokes `/usr/bin/env node` while `node` lives in `/opt/homebrew/bin`, causing `pi --version` to exit 127. Terminal-launched smoke tests inherited the CI shell's full `PATH` and missed the failure, and discarding probe `stderr` hid the exit-127 root cause.
 - **Check:** Resolve the user's login shell `PATH` once when starting the desktop Host (keeping bundled `runtime/bin` first and falling back cleanly on timeout/failure), log non-zero probe `stderr`, and run POSIX packaged desktop smoke under a stripped `/usr/bin:/bin:/usr/sbin:/sbin` `PATH` with a split-directory `#!/usr/bin/env` harness fixture.
+
+## Shared skills can be eager prompts in another entry point
+
+- **Trigger:** Adding main-chat CLI recipes to the Motion Director root skill for issue #678.
+- **Evidence:** The built-in Director includes the root skill in every system prompt. The added recipes expanded that prompt to 9,943 characters and failed its existing 7,500-character budget tests.
+- **Check:** Keep transport-specific recipes in an explicitly requested reference file and point the corresponding harness to it. Verify both skill discovery and the built-in prompt budget; a successful CLI skill read alone does not validate the other consumer. [Regression](../../tests/test_motion_wave2_wave3.py)
+
+## Redirected launcher output can use a legacy encoding
+
+- **Trigger:** Starting the installed Windows console entry point with stdout redirected.
+- **Evidence:** The [Windows wheel rehearsal](https://github.com/FayeSpica/OpenDirector/actions/runs/47838923243/job/146697101502) reached a healthy API, then exited when the launcher's ready message failed to encode on the redirected stream.
+- **Check:** Keep the launch URL printable on legacy streams and verify that the installed launcher still serves requests after it reports readiness.
+
+## Capability fixtures need a shared observation clock
+
+- **Trigger / 触发：** A recovery test expects a newly paused or unsupported capability to be rejected, but the simulated declaration becomes unknown during a host-clock adjustment. / 恢复测试应拒绝新暂停或不支持的能力，但宿主时钟调整使模拟声明变成未知。
+- **Evidence / 证据：** [PR #685](https://github.com/ThinkFlowLab/OpenDirector/pull/685) recorded backward clock changes during complete-suite validation. A controlled 15.28-second backward observation offset makes all eight generation/tool recovery cases fail at the negative-evidence assertion; sharing a fixed declaration/probe clock preserves the original assertions. The controlled offset demonstrates the mechanism, not every historical failure's cause. / 完整验证期间记录到时钟回退；受控回退使八个恢复用例在负向能力断言处失败，共享固定声明和探测时钟后保留原断言。受控试验说明机制，不证明所有历史失败的原因。
+- **Check / 检查：** For tests of recovery rather than expiry, give the mock declaration and probe the same explicit wall clock. Keep transport timeouts and monotonic cache expiry active; retain separate freshness and invalid-timestamp coverage in `test_model_availability.py`. / 恢复行为测试使用同一显式模拟墙钟，保留网络超时和单调时钟缓存过期；新鲜度和非法时间戳继续由独立用例验证。
+
+## Desktop migration must include real Agent work directories
+
+- Desktop workspaces can contain Agent npm executable links and Python virtual-environment links inside project run work directories. Preserve the links as directory entries without reading their targets. Keep commit and asset paths guarded by the normal project storage rules. Verify against the layout of an actual upgraded workspace as well as newly created fixtures.
+- A project can be published before the external migration receipt is written. Kill the process on both sides of the atomic directory rename, edit the published project, and then retry. Recovery must recognize the published project without treating the newer edit as a reason to replace it.
+- [PR #750](https://github.com/ThinkFlowLab/OpenDirector/pull/750#pullrequestreview-6235189454) found that published project receipts hid a failed settings copy after restart. Base detection on both project and settings receipts. Retry with a fresh Host, including a workspace that has settings and no projects.
+- Pass `uri=True` when opening the legacy SQLite catalog through a read-only URI. Homebrew Python and the packaged runtime can have different SQLite URI defaults. Use the installed Python Host to verify the preflight as well as running source tests.

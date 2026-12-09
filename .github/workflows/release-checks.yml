@@ -114,22 +114,29 @@ jobs:
       - name: Check generated contracts
         if: always() && steps.install.outcome == 'success' && matrix.shard == 'core'
         run: python scripts/generate_contracts.py --check
-      - name: Collect full Python inventory / 收集完整 Python 清单
-        if: always() && steps.install.outcome == 'success' && matrix.shard == 'core' && inputs.python-mark-expression == ''
-        run: python -m pytest tests --collect-only -q -m cpu --ci-profile=test-results/inventory.json
+      - name: Audit Python shard coverage / 核对 Python 分片覆盖
+        if: always() && steps.install.outcome == 'success' && matrix.shard == 'core'
+        run: |
+          python -m pytest tests --collect-only -q -m cpu --ci-profile="$RUNNER_TEMP/python-inventory.json"
+          python scripts/ci/check_test_layers.py --profile "$RUNNER_TEMP/python-inventory.json" --check-shards
       - name: Python tests (${{ matrix.shard }})
         if: always() && steps.install.outcome == 'success'
         env:
           PYTEST_MARK_EXPRESSION: ${{ inputs.python-mark-expression }}
           PYTHON_SHARD: ${{ matrix.shard }}
         run: |
+          shard_list="$(python scripts/ci/check_test_layers.py --list-shard "$PYTHON_SHARD")"
           files=()
           while IFS= read -r path; do
             if [ -n "$path" ]; then files+=("$path"); fi
-          done < <(python scripts/ci/check_test_layers.py --list-shard "$PYTHON_SHARD")
+          done <<< "$shard_list"
           python -m pytest "${files[@]}" -q -ra -m "cpu${PYTEST_MARK_EXPRESSION:+ and ($PYTEST_MARK_EXPRESSION)}" --durations=50 --junitxml="test-results/python-${PYTHON_SHARD}.xml" --ci-profile="test-results/python-${PYTHON_SHARD}.json"
+          if [ -z "$PYTEST_MARK_EXPRESSION" ]; then
+            python scripts/ci/check_test_layers.py --profile "test-results/python-${PYTHON_SHARD}.json" --verify-shard "$PYTHON_SHARD"
+          fi
       - name: Upload Python timing evidence / 上传 Python 耗时证据
         if: always() && steps.install.outcome == 'success'
+        continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: python-test-evidence-${{ matrix.shard }}-${{ github.run_attempt }}
@@ -272,7 +279,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        journey: [isolated, voice, assistant]
+        journey: [isolated-a, isolated-b, voice, assistant]
     env:
       CREATION_WEB_URL: http://127.0.0.1:5179
       CREATION_API_URL: http://127.0.0.1:8019
@@ -310,7 +317,9 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/opendirector-browser" --no-save --no-package-lock playwright-core@1.58.2
           node "$RUNNER_TEMP/opendirector-browser/node_modules/playwright-core/cli.js" install --with-deps --only-shell chromium
       - name: Isolated browser workflows
-        if: always() && steps.install.outcome == 'success' && matrix.journey == 'isolated'
+        if: always() && steps.install.outcome == 'success' && startsWith(matrix.journey, 'isolated-')
+        env:
+          BROWSER_SHARD: ${{ matrix.journey }}
         run: |
           export PLAYWRIGHT_MODULE="$RUNNER_TEMP/opendirector-browser/node_modules/playwright-core/index.mjs"
           python tests/browser/creation_server.py --port 8019 >"$RUNNER_TEMP/creation-server.log" 2>&1 &
@@ -326,7 +335,7 @@ jobs:
           done
           curl --fail -H 'X-OpenDirector-Request: 1' "$CREATION_API_URL/api/creation-test-health"
           curl --silent --fail "$CREATION_WEB_URL/" >/dev/null
-          node scripts/run-browser-suite.mjs
+          node scripts/run-browser-suite.mjs --shard "$BROWSER_SHARD"
       - name: Voice library workflows
         if: always() && steps.install.outcome == 'success' && matrix.journey == 'voice'
         timeout-minutes: 5
@@ -351,7 +360,7 @@ jobs:
           node tests/browser/voice_library.mjs
       - name: Assistant bilingual defaults and auxiliary panels
         if: always() && steps.install.outcome == 'success' && matrix.journey == 'assistant'
-        timeout-minutes: 5
+        timeout-minutes: 10
         env:
           CREATION_WEB_URL: http://127.0.0.1:5180
           CREATION_API_URL: http://127.0.0.1:8020
@@ -373,6 +382,7 @@ jobs:
           node tests/browser/bilingual_defaults.mjs
           node tests/browser/assistant_auxiliary_panels.mjs
           node tests/browser/trace_original_export.mjs
+          node tests/browser/assistant_sessions.mjs
       - name: Print isolated service logs on failure
         if: failure()
         run: |
@@ -394,17 +404,3 @@ jobs:
           CHECK_RESULTS: ${{ toJSON(needs) }}
           STATIC_ENABLED: ${{ toJSON(inputs.static-checks) }}
         run: python scripts/ci/summarize_checks.py
-      - name: Download Python shard evidence / 下载 Python 分片证据
-        if: needs.python.result == 'success' && inputs.python-mark-expression == ''
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          pattern: python-test-evidence-*-${{ github.run_attempt }}
-          path: python-evidence
-          merge-multiple: true
-      - name: Check full layer inventory / 核对完整分层清单
-        if: needs.python.result == 'success' && inputs.python-mark-expression == ''
-        run: >-
-          python scripts/ci/check_test_layers.py
-          --profile python-evidence/inventory.json
-          --shard-profiles python-evidence/python-core.json python-evidence/python-agent-cli.json python-evidence/python-media.json
-          --require-executed

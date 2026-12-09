@@ -459,13 +459,22 @@ def test_snapshot_normalization_matches_generation_acceptance(tmp_path):
     assert spec.parameters.videoMode == 'reference' and frozen.spec.parameters.videoMode == 'first_frame'
 
 
-def test_inputs_over_acceptance_limit_are_unresolved_before_fingerprinting():
+def test_many_references_follow_current_acceptance_rules():
+    from opendirector.domain.creation.generation import validate_generation
     state = graph()
     data = state.model_dump()
+    source = asset(9000, 'text')
+    data['assets'] = [*state.assets, source]
+    data['canvasItems'][0].update(kind='text', binding=dict(role='material', objectRef=asset_ref(source)))
     data['references'] = [entity(10000+i, binding='follow_current', targetSpecId=uid(101),
         source=dict(id=uid(200)), order=i) for i in range(65)]
-    item = report(ProjectSnapshot.model_validate(data)).items[1]
-    assert (item.inputState, item.reuseState) == ('unresolved', 'unknown')
+    state = ProjectSnapshot.model_validate(data)
+    effective, references = current_generation_inputs(state, state.generationSpecs[1], impact_model().inputRules)
+    validate_generation(effective, model(), references, submitting=True)
+    state = new_result(state, 1)
+    assert len(state.jobs[-1].inputSnapshot.references) == 65
+    item = report(state).items[1]
+    assert (item.inputState, item.reuseState) == ('equal', 'reusable')
 
 
 @pytest.mark.parametrize('parameters', [

@@ -365,3 +365,47 @@ The source-diff SHA-256 against the pinned main, excluding `docs/**`, is `7572ea
 Initial failure logs/profiles retain the `impact-dec04-core` and `impact-dec04-media` names under ignored `test-results/`. Successful final runs use the `-final` suffix; Agent/CLI and native OpenCode evidence use `impact-dec04-agent-cli` and `impact-dec04-opencode`. The node-ID execution audit is `impact-dec04-execution-audit.log`. Reproduce shard selection from `scripts/ci/python_shards.json`, run each complete list with `-m cpu` and its own `--ci-profile`, then pass the complete collection profile and all three execution profiles to `scripts/ci/check_test_layers.py --require-executed`.
 
 Bundled OpenCode uses the real local runtime with a mock model gateway. This run does not cover live commercial/GPU providers, the complete native/platform matrix, new workbench language-switch acceptance or the full browser gate. The Chrome startup observations remain a local reliability limitation; no new CodeQL scan or clearance is claimed. Earlier CodeQL access limits and validation records above retain their stated scope.
+
+### Upstream precheck and reference limits, 2026-12-08
+
+The integration starts from published head `3a336698bd31a97c9e9e459877c9288e1ea0b980` and incorporates main `4b78b977f42c6aae372f4f094b05917937af1b24`, preserving published history in the existing isolated worktree. Neither parent contains the two previously excluded issue-87-only commits. #212 and #342 remain open; the interface request on #355 still has no reply. This remains a read-only query contribution, not completion of #355.
+
+The ten textual conflicts combine the impact query/error contracts with upstream precheck, model and localization changes. The shared input-freezing helper now runs inside upstream `_validate_spec_submission`, which serves both precheck and actual acceptance; the old acceptance block is not duplicated. Generated contracts come from the combined Python models.
+
+Main removed the global 64-reference cap. A regression with 65 text references passes current submission validation but, before the correction, impact analysis reports `unresolved` / `unknown`. Removing the obsolete query guards yields `equal` / `reusable` while retaining the independent node, edge and evidence budgets. The initial regression draft used 65 images and failed the model's eight-image limit instead; that fixture was corrected before accepting the failing-before result. The HTTP/Agent/CLI equivalence test also failed after upstream service discovery stopped assuming an API endpoint; passing its explicit test-server `--url` restores the unchanged equivalence assertions.
+
+The #648 worker isolation and #692 shard foundations remain upstream-owned. Main's #700 default-core discovery includes both impact modules automatically; #763 owns the per-shard representative checks and result-only aggregate. The manifest and Release checks workflow match main exactly. Local exact-ID comparison is supplementary evidence, not a new cross-job gate.
+
+此次同步复用上游预检、worker 隔离和分片机制，修复合法大量参考被旧上限误判的问题，并为 CLI 测试显式指定模拟服务地址。查询仍只读，不执行续写、重做或自动采用，也不关闭完整 #355。
+
+#### Validation environment and evidence
+
+Python 3.12.10 / pytest 9.1.1 use the unchanged Python dependency lock; `pip check` passes. Native arm64 Node 24.22.1 uses the updated npm lock, and the bundled OpenCode version command returns 1.19.5. The verification PATH retains the previously documented task-local FFmpeg 9.0.2 with `libwebp` / `libx264` and FFprobe 8.1. Temporary directories are short and isolated, with `TMPDIR=/tmp`.
+
+| Check | Observed result |
+| --- | --- |
+| Focused impact, query, acceptance, keyframe, precheck and shard-inventory cases | 152 passed |
+| Complete core CPU shard | 2,967 passed, 97 skipped; 396.46 seconds |
+| Complete Agent/CLI CPU shard | 508 passed, 26 skipped; 192.14 seconds |
+| Complete media CPU shard with Chrome for Testing | 768 passed; 252.55 seconds |
+| Actual collection/execution identity comparison | 4,366 identities, zero missing or duplicate IDs; 152/152 required representatives passed |
+| Dedicated real bundled OpenCode selection | 7 passed, 2 Windows-only skips, 57 deselected |
+| Complete frontend suite | 1,221 passed |
+| Complete desktop suite | 13 passed, 2 opt-in packaged-host skips |
+| Generated contracts and import boundaries | Passed; 4 import contracts kept |
+| Locale check | 4,134 keys, zero problems |
+| Browser inventories | 109 pages, 119 manifest entries; no browser journeys executed by these checks |
+| TypeScript and production build | Passed; existing large-chunk advisory remains |
+| Committed chain/keyframe fixtures and static checks | Both request/report pairs validate; 493 combined PR/integration paths pass static checks |
+
+The successful CPU shards total 4,243 passed and 123 skipped. Native/platform opt-ins account for the skips; the dedicated bundled runtime run uses a mock model gateway. Each complete shard and the dedicated runtime run retain the existing dependency deprecation warning.
+
+The first media attempt had 766 passed and two failures: `test_web_motion_headless_chrome_ffmpeg_render_mp4` timed out waiting for a DevTools URL, and `test_web_motion_headless_chrome_inspect_frames_reproduces_sb3_good_bad_and_stationary` returned `motion_inspect_timeout`. Both reproduced alone with installed Google Chrome 158.0.8127.108 (48.00 seconds). The same two tests passed with already installed Chrome for Testing 151.0.7922.34 (13.05 seconds); the final complete media shard uses that browser via `OPENDIRECTOR_CHROME_BIN`. Application code, assertions, deadlines and sandbox settings were unchanged, and the affected renderer/tests are identical to main. This comparison identifies a working verification environment, not the underlying cause of the installed-browser failure or its resolution.
+
+The failed full attempt remains in `media.log` / `media.json`; the isolated browser comparison uses `chrome-installed` and `chrome-testing` logs/profiles. The successful full media run is `media-final.log` / `media-final.json`. Each successful shard passes its own `--verify-shard` audit. The separate local identity comparison checks the three actual collections against the complete inventory and verifies all representatives; it does not alter the upstream CI aggregate.
+
+The source-diff SHA-256 against the pinned main, excluding `docs/**`, is `446a7d41ee31041e5a06ac4275fac300e3672130c7909008889632a577e7c705`. Profiles record the pre-merge HEAD because validation precedes the merge commit; the tested source stays fixed and documentation is checked separately. Local evidence names include `reference-red-text.log`, `focused-final.json`, `core.json`, `agent-cli.json`, `native.json`, and the media attempts. Earlier entries above belong to their stated revisions.
+
+Reproduce with the merged dependency locks and the [current shard validation commands](validation.md#python-shard-registration): collect the complete CPU inventory, resolve each shard with `--list-shard`, execute every returned file with `-m cpu --ci-profile=...`, then validate each successful profile with `--verify-shard`. Compare the actual three profile node-ID multisets with the complete inventory before claiming exact identity coverage. Run bundled OpenCode separately with `OPENDIRECTOR_REAL_CLI=1` and `-k real_opencode` on `tests/test_native_runtime.py tests/test_agent_visual_gate.py`.
+
+At this pre-publication validation, Release checks, CodeQL and DSH plugin checks have not run on the integration. No local full browser gate, complete native/platform matrix or live commercial/GPU provider acceptance is claimed. Existing fixtures use real project commands and files with model doubles, and still validate against the generated report contracts. The upload request helper, voice uploader and desktop proxy match the target main; local transport tests do not classify the unavailable complete CodeQL traces or clear the historical alert.

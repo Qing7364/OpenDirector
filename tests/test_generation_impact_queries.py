@@ -102,7 +102,8 @@ def test_http_agent_and_cli_share_impact_report(saved, tmp_path, monkeypatch):
     for key in ('OPENDIRECTOR_AGENT_SOCKET', 'OPENDIRECTOR_AGENT_HOST', 'OPENDIRECTOR_PROJECT'):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setattr(cli.httpx, 'Client', lambda **kwargs: api)
-    result = CliRunner().invoke(cli.app, ['--project', str(pid), 'query', 'generation.impact', '--file', str(params)])
+    result = CliRunner().invoke(cli.app, ['--url', 'http://testserver', '--project', str(pid),
+        'query', 'generation.impact', '--file', str(params)])
     assert result.exit_code == 0, result.output
     assert json.loads(result.output) == expected
     assert [i['reuseState'] for i in expected['items']] == ['reusable'] * 4

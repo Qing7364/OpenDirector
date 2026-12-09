@@ -133,8 +133,8 @@ async function textProject(count) {
   await fetch(`${api}/api/creation/sessions/${session}`, { method: "DELETE", headers: own });
   return id;
 }
-// One more node than the chat accepts in one insertion.
-const oversizedSelection = await textProject(65);
+const selectionSize = 65;
+const largeSelection = await textProject(selectionSize);
 
 const browser = await chromium.launch({
   headless: true,
@@ -248,25 +248,35 @@ try {
     [[nodes.video.asset.id, nodes.video.asset.fingerprint]],
   );
 
-  // Selecting more nodes than one insertion accepts is refused with the chat's
-  // own message before any node reference is read.
-  await page.goto(`${base}/ai-tool/ai-canvas/${oversizedSelection}`);
+  await page.goto(`${base}/ai-tool/ai-canvas/${largeSelection}`);
   await page.getByText("已保存到本机", { exact: true }).waitFor();
   if (!(await panel.isVisible()))
     await page.getByRole("button", { name: "与 AI 对话", exact: true }).click();
   await editor.waitFor();
   await page.locator(".cw-workspace").focus();
   await page.keyboard.press("Control+a");
-  await page.waitForFunction(() => document.querySelectorAll(".react-flow__node.selected").length === 65);
+  const selectedNodes = page.locator(".react-flow__node.selected");
+  await selectedNodes.nth(selectionSize - 1).waitFor({ state: "attached" });
+  const selectedIds = await selectedNodes.evaluateAll((elements) =>
+    elements.map((element) => element.dataset.id),
+  );
+  assert.equal(selectedIds.length, selectionSize);
   await panel.locator("[data-pending-references]").waitFor();
   const selectionReads = requests.length;
   await editor.click();
-  await panel.getByText("每次最多添加 64 份参考素材，整批未插入。", { exact: true }).waitFor();
-  assert.equal(await editor.locator("[data-reference]").count(), 0);
-  assert.deepEqual(requests.slice(selectionReads).filter((path) => path.includes("/reference-catalog")), []);
+  await panel.locator("[data-pending-references]").waitFor({ state: "hidden" });
+  const insertedIds = await editor.locator("[data-reference]").evaluateAll((elements) =>
+    elements.map((element) => JSON.parse(element.getAttribute("data-reference")).nodeId),
+  );
+  assert.deepEqual(insertedIds.sort(), selectedIds.sort());
+  const catalogReads = requests.slice(selectionReads)
+    .filter((path) => path.startsWith(`/api/creation/projects/${largeSelection}/reference-catalog`));
+  const batches = catalogReads.map((path) => new URL(path, base).searchParams.getAll("nodeId"));
+  assert.ok(batches.every((batch) => batch.length > 0 && batch.length <= 64));
+  assert.deepEqual(batches.flat().sort(), selectedIds);
   assert.deepEqual(errors, []);
   console.log(JSON.stringify({
-    oversizedSelectionRefused: true,
+    largeSelectionInsertedWithScopedReads: true,
     pickerWithoutCatalog: true,
     nodeScopedRead: true,
     noDownloadOrCanvasRead: true,

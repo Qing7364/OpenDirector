@@ -35,12 +35,14 @@ from opendirector_api.agent import agent_routes
 from opendirector_api.motion import motion_routes
 from opendirector_api.library import library_routes
 from opendirector_api.voices import voice_routes
+from opendirector_api.local_h3 import local_h3_routes
+from opendirector.local_h3.manager import LocalH3Manager
 from opendirector_api.examples import router as example_routes
 from opendirector_api.localization import localized_error
 from opendirector_api.models import (ModelConfigInput, ModelConfigPublic, AgentModelTest,
     ModelCapabilityRequest, ModelDiscoveryRequest, ModelBatchInput,
     ToolTaskCreate, ToolPlacement, ImageSelectionCreate, AvailabilityRefresh, AvailabilityCatalog,
-    ModelAvailability as ModelAvailabilityResponse)
+    ModelAvailability as ModelAvailabilityResponse, ModelStorage, ModelStoragePublic)
 
 
 async def _cli_prompt_rewrite(runtime, model, thinking, messages):
@@ -72,6 +74,16 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
     creation_generation.tool_tasks = creation_tools
     catalog = ModelCatalog(model_configs, chat_provider or ChatCompletions(), availability)
     motion_generation = MotionGeneration(model_configs, chat_provider or ChatCompletions())
+    local_h3 = LocalH3Manager()
+
+    def local_runtime_state(item: dict) -> dict:
+        if item.get('protocol') == 'comfyui':
+            try:
+                port = urlparse(item['url']).port or local_h3.supervisor.port
+                item['localRuntimeRunning'] = local_h3.supervisor.healthy(port)
+            except (ValueError, TypeError):
+                item['localRuntimeRunning'] = False
+        return item
 
     active_agents = {}
 
@@ -94,6 +106,7 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
                 motion_web_render_manager.shutdown()
                 await creation_generation.close()
                 availability.probe.close()
+                await asyncio.to_thread(local_h3.shutdown)
 
     app = FastAPI(title="OpenDirector Local API", version="0.1.7", lifespan=lifespan)
     app.include_router(creation_routes(creation_projects, creation_generation,
@@ -103,6 +116,7 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
     app.include_router(motion_routes(motion_generation, projects=creation_projects))
     app.include_router(library_routes(creation_projects))
     app.include_router(voice_routes(creation_generation.voices))
+    app.include_router(local_h3_routes(local_h3, model_configs))
     app.include_router(example_routes)
     app.state.desktop_activity = lambda: dict(
         agents=len(active_agents), generations=sum(not job.future.done() for job in creation_generation.jobs.values()),
@@ -237,7 +251,7 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
 
     @app.get("/api/model-configs", response_model=list[ModelConfigPublic])
     def list_model_configs():
-        return catalog.list()
+        return [local_runtime_state(dict(item)) for item in catalog.list()]
 
     @app.get('/api/model-configs/availability', response_model=AvailabilityCatalog)
     def model_availability():
@@ -262,6 +276,14 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
     def update_settings(value: GeneralSettingsPatch):
         return preferences.update(value.model_dump())
 
+    @app.get('/api/model-services/{config_id}/storage', response_model=ModelStoragePublic)
+    def read_model_storage(config_id: UUID):
+        return model_configs.storage(str(config_id))
+
+    @app.post('/api/model-services/{config_id}/storage', response_model=ModelStoragePublic)
+    def save_model_storage(config_id: UUID, value: ModelStorage):
+        return model_configs.save_storage(str(config_id), value.model_dump())
+
     @app.delete('/api/model-services/{config_id}', status_code=204)
     def delete_model_service(config_id: UUID):
         catalog.delete_service(str(config_id))
@@ -273,7 +295,9 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
                                  protocol=value.protocol, auth_mode=value.authMode, proxy_mode=value.proxyMode, video_adapter=value.videoAdapter,
                                  video_capabilities=video_capabilities(value), input_modalities=value.inputModalities,
                                  model_options=model_options(value),
-                                 capabilities_supplied='videoCapabilities' in value.model_fields_set, capability_auto_check=value.capabilityAutoCheck)
+                                 capabilities_supplied='videoCapabilities' in value.model_fields_set, capability_auto_check=value.capabilityAutoCheck,
+                                 next_labs_token=value.nextLabsToken.get_secret_value() if value.nextLabsToken is not None else None,
+                                 storage=value.storage.model_dump() if value.storage is not None else None)
 
     @app.post('/api/model-configs/discover')
     async def discover_models(value: ModelDiscoveryRequest):
@@ -295,7 +319,8 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
         return catalog.save(value.kind, value.url, value.modelId, value.apiKey.get_secret_value(), connection_type=value.connectionType, protocol=value.protocol, auth_mode=value.authMode, proxy_mode=value.proxyMode,
                             video_adapter=value.videoAdapter, video_capabilities=video_capabilities(value),
                             capabilities_supplied='videoCapabilities' in value.model_fields_set, input_modalities=value.inputModalities,
-                            capability_auto_check=value.capabilityAutoCheck)
+                            capability_auto_check=value.capabilityAutoCheck,
+                            next_labs_token=value.nextLabsToken.get_secret_value() if value.nextLabsToken is not None else None)
 
     @app.post('/api/model-configs/capabilities')
     async def model_capabilities(value: ModelCapabilityRequest):
@@ -310,7 +335,8 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
         return catalog.save(value.kind, value.url, value.modelId, value.apiKey.get_secret_value(), str(config_id), connection_type=value.connectionType, protocol=value.protocol, auth_mode=value.authMode, proxy_mode=value.proxyMode,
                             video_adapter=value.videoAdapter, video_capabilities=video_capabilities(value),
                             capabilities_supplied='videoCapabilities' in value.model_fields_set, input_modalities=value.inputModalities,
-                            capability_auto_check=value.capabilityAutoCheck)
+                            capability_auto_check=value.capabilityAutoCheck,
+                            next_labs_token=value.nextLabsToken.get_secret_value() if value.nextLabsToken is not None else None)
 
     @app.delete("/api/model-configs/{config_id}", status_code=204)
     def delete_model_config(config_id: UUID):
@@ -374,6 +400,7 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
             return FileResponse(dist / "index.html")
 
         # The canvas restores its project from these client-side addresses.
+        @app.get("/projects/{path}")
         @app.get("/ai-canvas/{path:path}")
         @app.get("/ai-tool/{path:path}")
         def canvas_route(path: str):

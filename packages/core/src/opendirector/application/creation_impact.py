@@ -14,7 +14,7 @@ from opendirector.domain.creation.impact_messages import IMPACT_ERROR_ZH
 from opendirector.domain.creation.models import ModelSnapshot
 from opendirector.domain.creation.project import ProjectSnapshot
 from opendirector.domain.creation.validation import ContractError
-from opendirector.domain.rule_facts import GENERATION_IMPACT_EVIDENCE_LIMIT, MAX_REFERENCES
+from opendirector.domain.rule_facts import GENERATION_IMPACT_EVIDENCE_LIMIT
 from opendirector.domain.projects import ProjectError
 from opendirector.ports.gateway import gateway
 
@@ -328,11 +328,7 @@ def analyze_generation_impact(snapshot: ProjectSnapshot, *, root_spec_ids: tuple
             reasons.append(ImpactReason(code='model_unresolved', objectId=spec.modelConfigId))
         else:
             try:
-                if len(index.references.get(spec.id, ())) > MAX_REFERENCES:
-                    raise ValueError('Current references exceed the acceptance limit')
                 effective, refs = current_generation_inputs(index.resolution_view(spec), spec, model.inputRules)
-                if len(refs) > MAX_REFERENCES:
-                    raise ValueError('Expanded references exceed the acceptance limit')
                 resolved[spec.id] = refs
                 missing = next((ref for ref in refs if ref.transmission != 'context_only' and not available(ref.asset.assetId)), None)
                 if missing:

@@ -384,7 +384,7 @@ class ToolTasks(ToolTaskLifecycle):
                 'sourceAssetIds': source_ids, 'maskAssetId': mask_id, 'annotationAssetId': annotation_id,
                 'boxes': value.get('boxes') or [], 'parameters': parameters,
                 'modelConfigIds': {item: config['id'] for item, config in models.items()},
-                'modelSnapshots': {item: {key: val for key, val in config.items() if key not in {'apiKey', 'capabilityAutoCheck', 'availability'}} for item, config in models.items()}, 'requestedModelConfigIds': chosen, 'requires': list(needs),
+                'modelSnapshots': {item: {key: val for key, val in config.items() if key not in {'apiKey', 'nextLabsToken', 'capabilityAutoCheck', 'availability'}} for item, config in models.items()}, 'requestedModelConfigIds': chosen, 'requires': list(needs),
                 'outputs': [], 'error': None, 'createdAt': _now(), 'finishedAt': None,
                 'revision': 1, 'workerId': self.worker_id, 'localState': 'active',
                 'cancelRequested': False, 'modelCalls': [],
