@@ -378,7 +378,7 @@ def test_agent_gateway_preserves_impact_error_codes(saved, tmp_path, failure):
 
 
 @pytest.mark.parametrize('entry', ['service', 'http', 'agent'])
-def test_impact_reuses_controlled_file_verification_and_detects_replacements(saved, monkeypatch, entry):
+def test_impact_shares_one_reader_per_query_and_detects_replacements(saved, monkeypatch, entry):
     from opendirector.application import creation_assets
     from test_tool_tasks import png
     (store, pid, session), configs, runner, provider, specs, _ = saved
@@ -387,13 +387,20 @@ def test_impact_reuses_controlled_file_verification_and_detects_replacements(sav
     api = TestClient(create_app(store.local, generation_provider=provider), headers={'X-OpenDirector-Request': '1'})
     agent = AgentTools(store, runner, configs)
     calls = []
+    readers = []
     original = creation_assets.stream_identity
+    original_reader = creation_assets.CreationAssets.snapshot_media_reader
 
     def identity(stream):
         calls.append(stream)
         return original(stream)
 
+    def reader(self, snapshot, **kwargs):
+        readers.append(snapshot)
+        return original_reader(self, snapshot, **kwargs)
+
     monkeypatch.setattr(creation_assets, 'stream_identity', identity)
+    monkeypatch.setattr(creation_assets.CreationAssets, 'snapshot_media_reader', reader)
 
     def read():
         if entry == 'service':
@@ -407,8 +414,11 @@ def test_impact_reuses_controlled_file_verification_and_detects_replacements(sav
 
     assert all(item['reuseState'] == 'reusable' for item in read()['items'])
     assert len(calls) == 4
+    assert len(readers) == 1
+    assert len({asset.id for asset in readers[0].assets}) == 4
     assert all(item['reuseState'] == 'reusable' for item in read()['items'])
     assert len(calls) == 4  # unchanged file signatures reuse the safe reader's cache
+    assert len(readers) == 2
     state = store.snapshot(pid)
     adopted = next(r for r in state.results if r.specId == specs[3])
     with store.local.transaction() as db:
@@ -417,6 +427,8 @@ def test_impact_reuses_controlled_file_verification_and_detects_replacements(sav
     output.write_bytes(png(color='black'))
     assert next(i for i in read()['items'] if i['specId'] == str(specs[3]))['reuseState'] == 'unavailable'
     assert len(calls) == 5
+    assert len(readers) == 3
     output.unlink()
     assert next(i for i in read()['items'] if i['specId'] == str(specs[3]))['reuseState'] == 'unavailable'
+    assert len(readers) == 4
     assert store.snapshot(pid) == state

@@ -409,3 +409,23 @@ The source-diff SHA-256 against the pinned main, excluding `docs/**`, is `446a7d
 Reproduce with the merged dependency locks and the [current shard validation commands](validation.md#python-shard-registration): collect the complete CPU inventory, resolve each shard with `--list-shard`, execute every returned file with `-m cpu --ci-profile=...`, then validate each successful profile with `--verify-shard`. Compare the actual three profile node-ID multisets with the complete inventory before claiming exact identity coverage. Run bundled OpenCode separately with `OPENDIRECTOR_REAL_CLI=1` and `-k real_opencode` on `tests/test_native_runtime.py tests/test_agent_visual_gate.py`.
 
 At this pre-publication validation, Release checks, CodeQL and DSH plugin checks have not run on the integration. No local full browser gate, complete native/platform matrix or live commercial/GPU provider acceptance is claimed. Existing fixtures use real project commands and files with model doubles, and still validate against the generated report contracts. The upload request helper, voice uploader and desktop proxy match the target main; local transport tests do not classify the unavailable complete CodeQL traces or clear the historical alert.
+
+### One checked reader per query, 2026-12-09
+
+[The current-head review](https://github.com/ThinkFlowLab/OpenDirector/pull/480#pullrequestreview-6259906392) identified repeated setup hidden behind per-asset availability caching. `reference_available(..., snapshot=...)` creates a snapshot reader for each distinct asset, resolving the directory and indexing every snapshot asset each time. The query now lazily creates one existing `snapshot_media_reader` and passes each asset through the existing `check_reference_media`. The reader stays local to that query; later queries create a fresh reader.
+
+Reproduce with `pytest tests/test_generation_impact_queries.py -k shares_one_reader -q`. The real-project fixture generates A → B → C and independent D with four different PNG outputs; A and B are also inputs to downstream jobs. Only model generation is doubled. The same regression runs through the application service, HTTP and Agent entry points.
+
+| Entry | Reader constructions before correction | Reader constructions after correction |
+| --- | --- | --- |
+| Service | 4 per query | 1 per query |
+| HTTP | 4 per query | 1 per query |
+| Agent | 4 per query | 1 per query |
+
+All three cases fail before the correction at `assert len(readers) == 1` with an actual value of 4, and pass afterward. Each subsequent query constructs its own reader. The first query still verifies all four files, unchanged signatures reuse the existing verification cache, replacing a file causes another byte check and an `unavailable` result, and deleting it remains `unavailable`. Persisted project state stays identical. This measures setup counts on the same workload; it does not claim a measured large-project latency improvement or skip byte verification.
+
+本次修复复现了服务、HTTP、Agent 三个入口对四个不同素材重复创建读取器的问题，创建次数从每次查询四次降为一次。后续查询仍重新创建读取器，保留文件指纹、大小、文本有效性和缺失文件校验，不跨查询缓存项目快照。此处仅报告同一负载下的创建次数，不声称未经测量的大项目耗时改善。
+
+The existing isolated branch incorporates main `6a4f157b7621f2a3aebd82bd748936c6a1492d9d` without conflicts. Its three new commits contain upstream documentation, website and Nightly fixture updates; the shared asset reader is unchanged. Before committing, 193 focused Python cases, 1,221 frontend cases and 13 desktop cases pass (two desktop opt-ins skipped). The complete core CPU shard passes 2,967 cases with 97 skips, no deselections and all 126 representatives; its profile contains 3,064 unique identities. Generated contracts, four import boundaries, 4,134 locale keys, TypeScript/build, both request/report fixture pairs and browser inventories also pass. Browser inventories are not journey execution. No new UI, provider execution or continuation acceptance is claimed.
+
+Logs and profiles for this correction are in the task-local `/tmp/od480-dec09-ulpwqcag` directory: `reader-red.log`, `reader-green.log`, `focused.log` / `focused.json` and the named check logs. They record the pre-commit HEAD; the tested source-diff SHA-256 against the pinned main, excluding `docs/**`, is `edc455a6214baa939fb6ea7c597ebd29e00807c93b6901f88730e08db2543914`. Earlier evidence in this document remains attributed to its original revision. New-head hosted checks are required after publication.

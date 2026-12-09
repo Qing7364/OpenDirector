@@ -51,9 +51,14 @@ class CreationImpact:
                        ('kind', 'modelId', 'url', 'protocol', 'connectionType', 'proxyMode', 'videoAdapter')})
             except ValueError:
                 models[identity] = None
+        read_media = None
+
         def available(asset_id):
+            nonlocal read_media
             try:
-                self.assets.reference_available(query.projectId, asset_id, snapshot=snapshot)
+                if read_media is None:
+                    read_media = self.assets.snapshot_media_reader(snapshot)
+                self.assets.check_reference_media(*read_media(asset_id))
                 return True
             except (ProjectError, ContractError, OSError, UnicodeError):
                 return False
