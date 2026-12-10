@@ -1,0 +1,19 @@
+docs/development/generation-impact-validation.md
+  s_0ce51aedfdff75::t_9dd60fa1117825 68,70
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.16",
+  "base_commit_sha": "e328f6b79ff6a4cdcbf44267121b0e75db2d0880",
+  "prompts": {},
+  "sessions": {
+    "s_0ce51aedfdff75": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20ae6-0b61-7891-bbf2-04c875199b67",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "qingpeng <qing.peng@zoom.us>"
+    }
+  }
+}
