@@ -13,7 +13,7 @@ from opendirector.domain.timeline_errors import timeline_error_message
 from opendirector.domain.url_import import url_import_message
 
 from opendirector.domain.creation.commands import CommandReceipt
-from opendirector.domain.creation.impact_messages import IMPACT_ERROR_EN
+from opendirector.domain.creation.impact_messages import IMPACT_ERROR_EN, IMPACT_ERROR_ZH
 from opendirector.domain.creation.contract_messages import contract_message
 from opendirector.domain.capabilities import Capability
 from opendirector.domain.capability_messages import english_capability_message, missing_tool_model_message
@@ -21,7 +21,7 @@ from opendirector.domain.capability_messages import english_capability_message, 
 from opendirector.domain.creation.assets import ASSET_DOWNLOAD_ENGLISH
 
 ENGLISH_BY_CODE = {
-    **IMPACT_ERROR_EN,
+    'impact_scope_exceeded': IMPACT_ERROR_EN['impact_scope_exceeded'],
     'local_h3_not_installed': 'The local H3 runtime is not installed. Open Settings, Local model, and install it first.',
     'local_h3_not_running': 'The local H3 runtime is not running. Start it before generating.',
     'local_h3_installing': 'The local H3 runtime is already being installed.',
@@ -92,6 +92,11 @@ ENGLISH_BY_CODE = {
     'prompt_optimization_provider': 'The text model could not optimize the prompt. Check its settings and try again. Your original text was kept.',
     'image_quality_unsupported': 'This model does not support the selected image quality. Choose Auto or select another model.',
     'audio_music_unsupported': 'Seed Audio creates narration and dialogue only. Use a music model for instrumental music.',
+    'reference_image_too_small': 'A reference image is smaller than the service minimum. Use a larger image.',
+    'reference_image_ratio': 'A reference image is too elongated: scaling it to the service maximum would leave its short edge below the minimum. Crop it first.',
+    'reference_image_unreadable': 'A reference image could not be read, so it was not scaled. Check that the file is intact.',
+    'reference_image_bytes': 'A reference image is still over the size limit after scaling. Use a smaller image.',
+    'reference_image_format': 'A reference image needs scaling before it can be sent, but its format cannot be scaled. Convert it to PNG, JPEG or WEBP.',
     'audio_mode_required': 'Seed Audio needs the all-purpose dubbing mode.',
     'audio_task_unsupported': 'This Seed Audio adapter does not implement that audio task yet.',
     'seed_audio_base_url': 'Seed Audio 1.5 needs the Ark content-generation base URL ending in /api/v3. Add the Seed Audio preset instead.',
@@ -345,6 +350,8 @@ def localized_error_for_language(
         return specific
     if not wants_english_language(language):
         return chinese
+    if chinese == IMPACT_ERROR_ZH.get(code):
+        return IMPACT_ERROR_EN[code]
     if code == 'tool_model_missing':
         return missing_tool_model_message(required_capability, english=True)
     if code == 'model_list_http_error':

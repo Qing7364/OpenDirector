@@ -175,7 +175,8 @@ def test_impact_errors_and_codes_are_locale_safe(saved, locale):
         assert response.status_code == 404 and response.json()['code'] == 'missing_object'
         message = response.json()['detail']
         assert ('当前工程' in message) if locale == 'zh-CN' else (
-            'no longer exists' in message and not any('\u4e00' <= c <= '\u9fff' for c in message))
+            'generation configuration' in message and 'current project' in message
+            and not any('\u4e00' <= c <= '\u9fff' for c in message))
     valid = impact_query(pid, [specs[1]]).model_dump(mode='json')
     english = api.post(f'/api/creation/projects/{pid}/queries', json=valid, headers={'Accept-Language': 'en-US'}).json()
     chinese = api.post(f'/api/creation/projects/{pid}/queries', json=valid, headers={'Accept-Language': 'zh-CN'}).json()
@@ -314,7 +315,8 @@ def test_foreign_project_root_never_switches_or_opens_a_session(saved, tmp_path)
     assert store.snapshot(pid) == before
 
 
-def test_cached_capability_rules_are_shared_across_query_entries_without_probing(tmp_path, monkeypatch):
+@pytest.mark.parametrize('entry', ['constructor', 'snapshot', 'async'])
+def test_cached_capability_rules_are_shared_across_query_entries_without_probing(tmp_path, monkeypatch, entry):
     from test_request_capability_acceptance import image_runtime, submit
     from test_tool_tasks import png, upload
     project = new_project(tmp_path)
@@ -341,12 +343,51 @@ def test_cached_capability_rules_are_shared_across_query_entries_without_probing
         agent = asyncio.run(AgentTools(store, runner, runner.configs).execute(pid, uuid4(), session, 'impact-cache',
             'query', dict(type='generation.impact', rootSpecIds=[str(spec_id)]), [], None))
         assert http.json() == agent
-        assert CreationCanvas(store, availability=runner.availability).query_snapshot(query).model_dump(mode='json') == agent
+        if entry == 'constructor':
+            direct = CreationCanvas(store, availability=runner.availability).query_snapshot(query).model_dump(mode='json')
+        elif entry == 'snapshot':
+            direct = CreationCanvas(store).query_snapshot(query, availability=runner.availability).model_dump(mode='json')
+        else:
+            direct = asyncio.run(CreationCanvas(store).query(query, availability=runner.availability))
+        assert direct == agent
         assert [(i['inputState'], i['reuseState']) for i in agent['items']] == [('equal', 'reusable')]
         assert len(queries) == len(posts) == 1
         assert store.snapshot(pid) == state
     finally:
         probe.close()
+
+
+@pytest.mark.parametrize('injected', [False, True])
+@pytest.mark.parametrize('catalog_fails', [False, True])
+def test_impact_releases_only_its_owned_capability_probe(saved, monkeypatch, injected, catalog_fails):
+    from opendirector.application.model_availability import ModelAvailability
+    (store, pid, _), configs, _, _, specs, _ = saved
+    availability = ModelAvailability(configs) if injected else None
+    close = CapabilityProbe.close
+    closed = []
+
+    def tracked_close(probe):
+        closed.append(probe)
+        close(probe)
+
+    def failed_catalog(_self):
+        raise OSError('Catalog unavailable')
+
+    monkeypatch.setattr(CapabilityProbe, 'close', tracked_close)
+    if catalog_fails:
+        monkeypatch.setattr(ModelConfigs, 'catalog_snapshot', failed_catalog)
+    try:
+        canvas = CreationCanvas(store, availability=availability)
+        query = impact_query(pid, [specs[1]])
+        if catalog_fails:
+            with pytest.raises(OSError, match='Catalog unavailable'):
+                canvas.query_snapshot(query)
+        else:
+            assert all(item.reuseState == 'reusable' for item in canvas.query_snapshot(query).items)
+        assert len(closed) == (0 if injected else 1)
+    finally:
+        if availability is not None:
+            close(availability.probe)
 
 
 @pytest.mark.parametrize('failure', ['limit', 'foreign_root'])

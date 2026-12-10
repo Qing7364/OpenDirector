@@ -16,6 +16,20 @@ def request(language: str):
     return SimpleNamespace(headers={"accept-language": language})
 
 
+@pytest.mark.parametrize('code,status,chinese,english,generic', [
+    ('invalid_input', 422, '请提供 1 至 100 个不同的生成配置。',
+     'Provide between 1 and 100 distinct generation configurations.',
+     'The request is invalid. Check the required fields and their formats.'),
+    ('missing_object', 404, '生成配置不在当前工程中。',
+     'The generation configuration is not in the current project.',
+     'The requested item no longer exists.'),
+], ids=['distinct_roots', 'project_scope'])
+def test_impact_guidance_preserves_generic_error_meanings(code, status, chinese, english, generic):
+    assert localized_error(request('en-US'), chinese=chinese, status=status, code=code) == english
+    assert localized_error(request('zh-CN'), chinese=chinese, status=status, code=code) == chinese
+    assert localized_error(request('en-US'), chinese='其他操作', status=status, code=code) == generic
+
+
 def test_capability_messages_preserve_the_specific_input_failure():
     cases = [
         ('capability_unavailable', '该模型不支持文字回复。', 'This model does not support text replies.'),

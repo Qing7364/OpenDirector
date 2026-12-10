@@ -920,6 +920,7 @@ export interface InputRulesInput extends ContractInput {
   readonly imageQualities?: ReadonlyArray<"auto" | "low" | "medium" | "high"> | null;
   readonly outputResolutions?: ReadonlyArray<string>;
   readonly referenceImageResolutions?: ReadonlyArray<string> | null;
+  readonly referenceImageEdges?: ReferenceImageEdgesInput | null;
   readonly videoCapabilities?: VideoCapabilitiesInput | null;
   readonly aspectRatios?: ReadonlyArray<string> | null;
   readonly frameRoles?: ReadonlyArray<"first_frame" | "last_frame"> | null;
@@ -1527,6 +1528,11 @@ export interface ReferenceBaseInput extends ProjectEntityInput {
   readonly frameTimeMs?: number | null;
   readonly order?: number;
   readonly active?: boolean;
+}
+
+export interface ReferenceImageEdgesInput extends ContractInput {
+  readonly min: number;
+  readonly max: number;
 }
 
 export interface ReferenceRemoveInput extends ContractInput {
@@ -3109,6 +3115,7 @@ export interface InputRules extends Contract {
   readonly imageQualities?: ReadonlyArray<"auto" | "low" | "medium" | "high"> | null;
   readonly outputResolutions: ReadonlyArray<string>;
   readonly referenceImageResolutions: ReadonlyArray<string> | null;
+  readonly referenceImageEdges?: ReferenceImageEdges | null;
   readonly videoCapabilities: VideoCapabilities | null;
   readonly aspectRatios?: ReadonlyArray<string> | null;
   readonly frameRoles?: ReadonlyArray<"first_frame" | "last_frame"> | null;
@@ -3715,6 +3722,11 @@ export interface ReferenceBase extends ProjectEntity {
   readonly frameTimeMs?: number | null;
   readonly order: number;
   readonly active: boolean;
+}
+
+export interface ReferenceImageEdges extends Contract {
+  readonly min: number;
+  readonly max: number;
 }
 
 export interface ReferenceRemove extends Contract {

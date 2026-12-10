@@ -1251,7 +1251,8 @@ class CreationCanvas:
         from opendirector.application.creation_history import CreationHistory
         if query.type == 'generation.impact':
             from opendirector.application.creation_impact import CreationImpact
-            return CreationImpact(self.projects, availability=self.availability, assets=self.assets).query(query)
+            resolved_availability = availability if availability is not None else self.availability
+            return CreationImpact(self.projects, availability=resolved_availability, assets=self.assets).query(query)
         snapshot = self.projects.snapshot(query.projectId)
         history = CreationHistory(self.projects)
         if query.type == 'project.get':

@@ -36,7 +36,7 @@ class TimelineImpactConsumerBase(Contract):
     revision: Revision = Field(description='Timeline document revision read by this report.')
     assetId: UUID = Field(description='Asset currently retained in this timeline usage, including historical results and unadopted candidates; the query never replaces it.')
     specIds: tuple[UUID, ...] = Field(description='Related generation specs from exact result or source identities.')
-    association: Literal['asset', 'source', 'asset_and_source'] = Field(description='Basis of association with related specs: exact retained result asset, explicit generation-source connection, or both. Not adoption status or permission to replace content.')
+    association: Literal['asset', 'source', 'asset_and_source'] = Field(description='Basis of association with related specs: exact retained result asset, explicit generation-node connection (including nodes with a material override), or both. Source association is not a live generation dependency, adoption status or permission to replace content.')
     sourceItemId: UUID | None = Field(default=None, description='Source item from the document input connection, when relevant.')
 
 
@@ -63,7 +63,7 @@ class GenerationImpactItem(Contract):
     baselineInputFingerprint: Digest | None = Field(default=None, description='Verified adopted job input fingerprint.')
     currentInputFingerprint: Digest | None = Field(default=None, description='Reconstructed inputs from the project snapshot and independently read model rules/capability observations; not an atomic project-and-model snapshot or an execution reservation.')
     inputState: Literal['equal', 'changed', 'unresolved', 'no_baseline'] = Field(description='Current effective inputs compared with the adopted job.')
-    reuseState: Literal['reusable', 'stale', 'pending_upstream', 'unavailable', 'unknown', 'no_result'] = Field(description='Result reuse evidence, independent of creative approval and remote cache availability.')
+    reuseState: Literal['reusable', 'stale', 'pending_upstream', 'unavailable', 'unknown', 'no_result'] = Field(description='Result reuse evidence, independent of creative approval and remote cache availability. Pending and uncertain upstream evidence propagates through current follow dependencies; upstreamSpecIds and reasons retain direct evidence only.')
     relation: Literal['root', 'downstream', 'independent'] = Field(description='Relationship to requested roots, not an invalidation decision.')
     upstreamSpecIds: tuple[UUID, ...] = Field(default=(), description='Direct current generation dependencies only; no enumeration of all paths.')
     activeJobIds: tuple[UUID, ...] = Field(default=(), max_length=GENERATION_IMPACT_EVIDENCE_LIMIT,

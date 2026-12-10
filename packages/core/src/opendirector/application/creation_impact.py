@@ -1,6 +1,7 @@
 """Read current business bindings and adopted execution evidence without mutations."""
 from collections import deque
 from collections.abc import Callable, Mapping
+from contextlib import ExitStack
 from uuid import UUID
 
 from opendirector.domain.creation.base import ObjectVersion
@@ -34,23 +35,27 @@ class CreationImpact:
         from opendirector.application.model_availability import ModelAvailability
         snapshot = self.projects.snapshot(query.projectId)
         configs = gateway().models(self.projects.local.repository)
-        availability = self.availability or ModelAvailability(configs)
         models = {}
         # The project, catalog and capability observations have independent read
         # boundaries. Report versions identify only the project snapshot; this
         # query neither reserves model rules nor refreshes capability probes.
-        needed = {spec.modelConfigId for spec in snapshot.generationSpecs}
-        for public, private in configs.catalog_snapshot():
-            identity = UUID(public['id'])
-            if identity not in needed:
-                continue
-            try:
-                models[identity] = ModelSnapshot(modelConfigId=identity,
-                    inputRules=availability.effective_input_rules(private),
-                    **{key: public[key] for key in
-                       ('kind', 'modelId', 'url', 'protocol', 'connectionType', 'proxyMode', 'videoAdapter')})
-            except ValueError:
-                models[identity] = None
+        with ExitStack() as resources:
+            availability = self.availability
+            if availability is None:
+                availability = ModelAvailability(configs)
+                resources.callback(availability.probe.close)
+            needed = {spec.modelConfigId for spec in snapshot.generationSpecs}
+            for public, private in configs.catalog_snapshot():
+                identity = UUID(public['id'])
+                if identity not in needed:
+                    continue
+                try:
+                    models[identity] = ModelSnapshot(modelConfigId=identity,
+                        inputRules=availability.effective_input_rules(private),
+                        **{key: public[key] for key in
+                           ('kind', 'modelId', 'url', 'protocol', 'connectionType', 'proxyMode', 'videoAdapter')})
+                except ValueError:
+                    models[identity] = None
         read_media = None
 
         def available(asset_id):

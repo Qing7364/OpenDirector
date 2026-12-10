@@ -96,7 +96,6 @@ When work exposes a consequential risk or a recurring problem, add a lesson or u
 - **Trigger:** A relevant test fails and comparison shows that it also fails on the baseline.
 - **Lesson:** Commits `28d61dce` and `0a5630ac` each recorded the same generation test failing on the baseline. That historical record does not establish whether the test still fails today.
 - **Check:** Record the versions and results used in the comparison. Link an existing issue or create one when appropriate. Report the check as failed; a baseline failure is not a pass.
-- **macOS CLI test paths:** [#480](https://github.com/ThinkFlowLab/OpenDirector/pull/480)'s November 28 and December 1 full runs reproduced `AF_UNIX path too long` in Agent timing tests under the default macOS pytest directory. Use a fresh short `--basetemp` under `/tmp` for the complete local suite, preserve the failed run, and rerun the affected tests before the full suite. A passing rerun does not turn the interrupted run into successful evidence.
 
 ## Shared browser lanes are not isolated by a fresh page alone
 
@@ -262,6 +261,11 @@ When work exposes a consequential risk or a recurring problem, add a lesson or u
 - **Trigger:** Starting the installed Windows console entry point with stdout redirected.
 - **Evidence:** The [Windows wheel rehearsal](https://github.com/FayeSpica/OpenDirector/actions/runs/47838923243/job/146697101502) reached a healthy API, then exited when the launcher's ready message failed to encode on the redirected stream.
 - **Check:** Keep the launch URL printable on legacy streams and verify that the installed launcher still serves requests after it reports readiness.
+
+## A wheel verification environment can resolve checkout resources
+
+- **Evidence / 证据：** The [v0.1.8 Windows wheel verification](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/48565684857/job/149242323282) ran from a temporary directory but kept its venv inside the checkout. The installed package resolved the checkout's unbuilt web directory through its parent paths. / 验证命令在临时目录运行，但 venv 仍在源码目录内。已安装的包沿父目录查找资源时读到了源码中尚未构建的网页目录。
+- **Check / 检查：** Place the venv outside the checkout as well as running the verifier outside it. Check the installed wheel's bundled resources on Windows, where the site-packages directory depth differs. / 将 venv 和验证命令的工作目录都放到源码目录之外，并在 site-packages 层级不同的 Windows 上检查 wheel 内置资源。
 
 ## Capability fixtures need a shared observation clock
 

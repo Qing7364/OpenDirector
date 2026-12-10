@@ -27,6 +27,15 @@ const messages: Readonly<Record<string, MessageKey>> = {
   impact_scope_exceeded: "generationImpact.impact_scope_exceeded",
   clip: "generationImpact.clip",
   text_overlay: "generationImpact.text_overlay",
+  asset: "generationImpact.asset",
+  source: "generationImpact.source",
+  asset_and_source: "generationImpact.asset_and_source",
+  "spec.prompt": "generationImpact.spec.prompt",
+  "spec.promptContent": "generationImpact.spec.promptContent",
+  "spec.parameters": "generationImpact.spec.parameters",
+  model: "generationImpact.model",
+  references: "generationImpact.references",
+  presetPrompt: "generationImpact.presetPrompt",
 };
 
 /** Localize stable codes without rendering unknown provider or user content. */

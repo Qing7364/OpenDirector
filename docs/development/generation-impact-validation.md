@@ -27,6 +27,10 @@ Use `generation.impact` through `POST /api/creation/projects/{projectId}/queries
 
 Timeline asset associations include historical results and unadopted candidates when the timeline actually retains those assets. `association` describes how a usage relates to a generation spec, not whether its asset is currently adopted. Reuse comparison continues to use the successful Job behind `currentResultId`; including a candidate's timeline usage does not adopt it or add a live generation dependency.
 
+A timeline source association follows the document's explicit source-node identity, including a generation node with a material override. The clip retains its actual asset; an override-only asset without that connection is not associated with the spec. Generation dependency edges instead resolve the node's current output: a material override supplies an asset without following the spec. These two relationships answer different questions and neither authorizes replacement.
+
+`pending_upstream` and upstream uncertainty both propagate transitively through current follow dependencies. The evidence retained in each item's `upstreamSpecIds` and reasons is direct only; this bounds the report without limiting propagation to one hop. The four-node chain regression covers both states and reversed spec storage order.
+
 ### Recorded request and response
 
 The [request](fixtures/generation-impact-request.json) and [response](fixtures/generation-impact-response.json) were captured from `test_reopenable_dependency_case_uses_real_commands_and_files` after editing B's prompt. These UUIDs belong to an isolated test project; substitute IDs from your own project to execute a query. The HTTP sample includes the envelope; the CLI parameter file contains just `rootSpecIds` and optional `maxNodes`.
@@ -429,3 +433,30 @@ All three cases fail before the correction at `assert len(readers) == 1` with an
 The existing isolated branch incorporates main `6a4f157b7621f2a3aebd82bd748936c6a1492d9d` without conflicts. Its three new commits contain upstream documentation, website and Nightly fixture updates; the shared asset reader is unchanged. Before committing, 193 focused Python cases, 1,221 frontend cases and 13 desktop cases pass (two desktop opt-ins skipped). The complete core CPU shard passes 2,967 cases with 97 skips, no deselections and all 126 representatives; its profile contains 3,064 unique identities. Generated contracts, four import boundaries, 4,134 locale keys, TypeScript/build, both request/report fixture pairs and browser inventories also pass. Browser inventories are not journey execution. No new UI, provider execution or continuation acceptance is claimed.
 
 Logs and profiles for this correction are in the task-local `/tmp/od480-dec09-ulpwqcag` directory: `reader-red.log`, `reader-green.log`, `focused.log` / `focused.json` and the named check logs. They record the pre-commit HEAD; the tested source-diff SHA-256 against the pinned main, excluding `docs/**`, is `edc455a6214baa939fb6ea7c597ebd29e00807c93b6901f88730e08db2543914`. Earlier evidence in this document remains attributed to its original revision. New-head hosted checks are required after publication.
+
+
+### Review boundary corrections, 2026-12-10
+
+The [latest review](https://github.com/ThinkFlowLab/OpenDirector/pull/480#issuecomment-7587740618) was checked after merging main `85221f62b060b94e1f063b4e37493cdc80a61335`. The six upstream commits merge without textual conflicts; their model/reference normalization, assistant and release changes remain upstream-owned. Generated contracts and the original 67 impact tests passed on that merge before the corrections below.
+
+| Verified gap | Failing-before evidence | Correction |
+| --- | --- | --- |
+| Specific impact guidance was lost behind generic English codes | Two error-boundary cases and the English HTTP missing-root case failed | Match both code and the catalog's Chinese fallback; other uses of the generic codes retain their translations and status codes |
+| Query-level availability was ignored | Synchronous and asynchronous query calls disagreed with HTTP/Agent frozen inputs | Forward explicit query availability, retaining constructor injection as the fallback |
+| A default query probe had no release path | Success and catalog-error paths omitted probe closure | Close only the query-owned probe; injected probes remain caller-owned and queries never refresh the cache |
+| Association and changed-field labels fell back to an unknown-code message | The schema-driven bilingual formatter test failed | Translate all three association codes and six allowlisted field paths in both locales |
+
+The focused failing run had seven failures and four passes; the corrected selection has eleven passes. The frontend regression changed from one failure to three passes. Complete focused impact/localization execution has 96 passes; frontend has 1,227 passes, desktop has 13 passes and two opt-in skips, and locale verification has 4,143 keys with zero problems. Contract generation, four import boundaries, TypeScript/build and browser inventories pass. The inventories do not execute browser journeys.
+
+Actual HTTP queries against an isolated persisted project preserve the same project snapshot and return `404 / missing_object` in both languages. A separate presentation-boundary check verifies the root-list guidance; it is not claimed as a malformed-query HTTP acceptance path:
+
+| Boundary / code | zh-CN | en-US |
+| --- | --- | --- |
+| HTTP / `missing_object` | 生成配置不在当前工程中。 | The generation configuration is not in the current project. |
+| Error presentation / `invalid_input` | 请提供 1 至 100 个不同的生成配置。 | Provide between 1 and 100 distinct generation configurations. |
+
+The two semantic questions do not require algorithm changes. A four-node chain already propagates both pending and uncertain evidence transitively, including when spec storage order is reversed; only retained reason objects and `upstreamSpecIds` are direct. A timeline connection to a generation node remains source-association evidence while a material override supplies its output; a disconnected override asset does not become associated with the spec. The characterization tests and bilingual CLI/contract wording now make those boundaries explicit. The imported-override fixtures include their archive source so they also survive snapshot serialization and validation.
+
+本次核实后修复了英文具体错误提示、查询级能力参数透传、临时探针释放和九项展示标签。`pending_upstream` 原本就会沿依赖链传播；时间线保留来源节点关联也不等于实时生成依赖。相应测试与双语说明已补齐，未引入工作台界面、自动执行或自动采用。上传传输测试仍属于先前明确要求的 CodeQL 调查范围；macOS socket 路径环境记录已移至 CI 失败文档。
+
+Validation uses short temporary directories, Python 3.12, Node 24.22.1, the previously documented FFmpeg/FFprobe pair and Chrome for Testing 151. The prior installed Chrome 158 failure is not claimed resolved. Models remain doubled; live-provider, large-project latency and full continuation/recovery acceptance are outside this correction. Nonvisual query/error receipts and formatter output are the artifacts; no rendered workbench is claimed.

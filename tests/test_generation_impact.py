@@ -141,7 +141,8 @@ def test_pinned_hidden_override_and_subject_bindings():
     assert [e.targetSpecId for e in build_generation_dependencies(pinned, resolved(pinned))] == [uid(101)]
     # An explicit override wins even when it is the same bytes as a generated result.
     data = state.model_dump()
-    override = asset(310, 'image').model_copy(update={'provenance': state.assets[0].provenance.model_copy(update={'source': 'imported'})})
+    override = asset(310, 'image').model_copy(update={'provenance': state.assets[0].provenance.model_copy(
+        update={'source': 'imported', 'importedFrom': 'generated'})})
     data['assets'] = [*state.assets, override]
     data['canvasItems'][1]['binding']['materialOverride'] = asset_ref(override).model_dump()
     overridden = ProjectSnapshot.model_validate(data)
@@ -298,6 +299,30 @@ def test_adoption_changes_direct_consumer_inputs():
         ('equal', 'reusable'), ('equal', 'pending_upstream')]
 
 
+@pytest.mark.parametrize('state_name', ['stale', 'unknown'])
+@pytest.mark.parametrize('reverse', [False, True])
+def test_upstream_reuse_evidence_reaches_the_entire_chain(state_name, reverse):
+    state = graph(5, ((0, 1), (1, 2), (2, 3)))
+    if state_name == 'stale':
+        state = replace(state, 'generationSpecs', 0, prompt='A changed', revision=2)
+    else:
+        state = replace(state, 'jobs', 0, adapterParameters={'guide': 'unregistered'})
+    if reverse:
+        state = state.model_copy(update={'generationSpecs': tuple(reversed(state.generationSpecs))})
+    before = state.model_dump_json()
+    items = {item.specId: item for item in report(state, roots=(uid(100),)).items}
+    expected = 'pending_upstream' if state_name == 'stale' else 'unknown'
+    reason = 'upstream_pending' if state_name == 'stale' else 'dependency_unresolved'
+    assert items[uid(100)].reuseState == state_name
+    for index in (1, 2, 3):
+        item = items[uid(100 + index)]
+        assert (item.inputState, item.reuseState, item.relation) == ('equal', expected, 'downstream')
+        assert item.upstreamSpecIds == (uid(99 + index),)
+        assert [(r.code, r.objectId) for r in item.reasons] == [(reason, uid(99 + index))]
+    assert (items[uid(104)].reuseState, items[uid(104)].relation) == ('reusable', 'independent')
+    assert state.model_dump_json() == before
+
+
 def test_candidate_and_pinned_reference_do_not_invalidate():
     state = graph()
     candidate = new_result(state, 1, adopt=False)
@@ -433,6 +458,31 @@ def test_timeline_candidate_usage_preserves_the_adopted_reuse_baseline():
     assert (value.items[1].currentResultId, value.items[1].baselineJobId) == (uid(501), uid(401))
     assert all(item.reuseState == 'reusable' for item in value.items)
     assert state.model_dump_json() == before
+
+
+def test_timeline_override_keeps_source_association_without_following_generation():
+    state = graph()
+    override = asset(310, 'image').model_copy(update={
+        'provenance': state.assets[0].provenance.model_copy(update={'source': 'imported', 'importedFrom': 'generated'})})
+    data = state.model_dump()
+    data['assets'] = [*state.assets, override]
+    data['canvasItems'][1]['binding']['materialOverride'] = asset_ref(override).model_dump()
+    data['editorDocuments'] = [entity(800, kind='timeline',
+        inputConnections=[dict(id=uid(801), sourceId=uid(201), slotId='override', asset=asset_ref(override))],
+        data=dict(fps=24, width=128, height=128, tracks=[dict(id='v', kind='visual', title='Shots', clips=[dict(
+            id='override', resource=dict(asset=asset_ref(override), title='Imported override'), inPoint=0, outPoint=1)])]))]
+    state = ProjectSnapshot.model_validate(data)
+    before = state.model_dump_json()
+    value = report(state)
+    consumer, = value.timelineConsumers
+    assert (consumer.clipId, consumer.association, consumer.sourceItemId, consumer.assetId, consumer.specIds) == (
+        'override', 'source', uid(201), override.id, (uid(101),))
+    edge = next(edge for edge in value.dependencies if edge.targetSpecId == uid(102))
+    assert (edge.sourceSpecId, edge.sourceItemId, edge.assetId) == (None, uid(201), override.id)
+    assert value.items[2].relation == 'independent'
+    assert state.model_dump_json() == before
+    disconnected = replace(state, 'editorDocuments', 0, inputConnections=[])
+    assert report(disconnected).timelineConsumers == ()
 
 
 def test_snapshot_normalization_matches_generation_acceptance(tmp_path):

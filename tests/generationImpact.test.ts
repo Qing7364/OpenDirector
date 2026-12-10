@@ -42,7 +42,10 @@ test("impact states, reasons and fallback switch languages without changing busi
   const codes = [...defs.GenerationImpactItem.properties.reuseState.enum,
     ...defs.GenerationImpactItem.properties.inputState.enum,
     ...defs.GenerationImpactItem.properties.relation.enum,
-    ...defs.ImpactReason.properties.code.enum, "impact_scope_exceeded", "clip", "text_overlay"];
+    ...defs.ImpactReason.properties.code.enum,
+    ...defs.TimelineClipImpactConsumer.properties.association.enum,
+    ...defs.ImpactReason.properties.fieldPaths.items.enum,
+    "impact_scope_exceeded", "clip", "text_overlay"];
   const localized: Record<string, string[]> = {};
   try {
     for (const locale of ["en-US", "zh-CN"] as const) {

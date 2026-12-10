@@ -1,6 +1,12 @@
 # CI 失败模式
 # CI failures
 
+## macOS CLI test socket paths
+
+[PR #480](https://github.com/ThinkFlowLab/OpenDirector/pull/480)'s November 28 and December 1 full runs reproduced `AF_UNIX path too long` in Agent timing tests under the default macOS pytest directory. Use a fresh short `--basetemp` under `/tmp` for the complete local suite, preserve the failed run, and rerun the affected tests before the full suite. A passing rerun does not turn the interrupted run into successful evidence.
+
+PR #480 的 11 月 28 日和 12 月 1 日本地完整运行在 macOS 默认 pytest 临时目录中复现了 Agent 时序测试的 `AF_UNIX path too long`。使用 `/tmp` 下的新短目录作为 `--basetemp`，保留失败记录，先重跑受影响用例再运行完整套件。重跑通过不代表此前中断的运行成功。
+
 ## Release Python suite (baseline 42263495)
 
 Re-checked the eight failures reported for the release Python suite on upstream main
