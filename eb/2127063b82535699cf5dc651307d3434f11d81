@@ -1,0 +1,161 @@
+src/backend/chat.ts
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 111
+tests/canvasWorkspaceEntry.test.ts
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 329-354
+tests/assistantLayoutPreference.test.ts
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 1-86
+tests/test_fasth3_capability_acceptance.py
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 28
+docs/guides/cli.md
+  s_0ce51aedfdff75::t_9a20cb27465766 132-135
+.github/workflows/pypi-wheels.yml
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 5-10,14-15,21,43-47,51,82-83,122-125,128-129,144-145,147,149-150,154-158,171,204-207,210
+packages/core/src/opendirector/integrations/reference_inputs.py
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 16,228,282-283,312-321,336-346,366-367,390-391,403-404
+docs/development/generation-impact-validation.md
+  s_0ce51aedfdff75::t_9a20cb27465766 30-33
+  s_0ce51aedfdff75::t_982d9c27df4bee 436-462
+apps/api/src/opendirector_api/main.py
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 111
+.github/workflows/desktop-release.yml
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 12-14,17,29,35-37,39-41,48-52,55,58-61,66-67,72-73,80-93,128-129,136-137
+scripts/ci/release_ref.py
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 1-69
+packages/core/src/opendirector/domain/creation/impact_messages.py
+  s_0ce51aedfdff75::t_3f6658bad40a94 11-12
+src/canvas/workspace/useWorkspaceRuntime.ts
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 232
+docs/guides/user-guide.zh-CN.md
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 10
+apps/api/src/opendirector_api/agent.py
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 1009,1083-1085,1142-1143
+tests/test_video_capability_acceptance.py
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 176,239,411
+tests/browser/video_review_regressions.mjs
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 358-359
+docs/development/lessons.md
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 265-269
+packages/core/src/opendirector/media/image_normalize.py
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 1-121
+src/canvas/assistantLayoutPreference.ts
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 1-46
+package.json
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 3
+src/contracts/creation.schema.json
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 9304-9315,15279-15304,17953,18304,28494,30990-31001,37155-37178
+  s_0ce51aedfdff75::t_8c2c572e6eaccb 6912,37179-37180,39933,40294
+src/i18n/messages/en-US/generationImpact.ts
+  s_0ce51aedfdff75::t_3f6658bad40a94 27-35
+tests/test_generation_impact_queries.py
+  s_0ce51aedfdff75::t_0cee4e3c6674fa 178-179,318-319,346-352,360-390
+  s_0ce51aedfdff75::t_16dea717c65c05 391-392
+src/i18n/messages/zh-CN/generationImpact.ts
+  s_0ce51aedfdff75::t_3f6658bad40a94 27-35
+scripts/ci/pypi_release.py
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 3,11-12,23-27,50,52-53,65,75-76,78-90
+tests/browser/bilingual_defaults.mjs
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 141-142
+src/canvas/useAssistantLayout.ts
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 11-14,24,30-31,39,108-109,111-116,118-121
+  s_0ce51aedfdff75::t_3150b9e6bc1b42 10
+src/canvas/replyHeading.ts
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 7,14-15,18-19,21,30,35-37
+apps/api/src/opendirector_api/localization.py
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 95-99
+  s_0ce51aedfdff75::t_3f6658bad40a94 16,24,353-354
+packages/core/src/opendirector/application/creation_impact.py
+  s_0ce51aedfdff75::t_3f6658bad40a94 4,42-58
+packages/core/src/opendirector/domain/creation/models.py
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 49-60,95-96
+tests/test_generation_impact.py
+  s_0ce51aedfdff75::t_6d1744daa680a1 465
+  s_0ce51aedfdff75::t_c7f4005ff8a6fe 302-325,463-464,467-485
+  s_0ce51aedfdff75::t_c1fa1b5e230242 144-145,466
+  s_0ce51aedfdff75::t_ead09074506eb3 486-487
+tests/test_reference_image_normalize.py
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 1-249
+tests/test_creation_parameters.py
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 158,185
+tests/test_deepseek_runtime.py
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 147,169-186,197-198
+packages/core/src/opendirector/application/creation_canvas.py
+  s_0ce51aedfdff75::t_3f6658bad40a94 1254-1255
+tests/test_pypi_release.py
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 4-6,11,13,17,66-67,83,106-153,155-265
+tests/test_native_runtime.py
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 1142,1153,1203-1236
+docs/guides/user-guide.md
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 10
+packages/core/src/opendirector/domain/input_rules.py
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 20,150-151,157-158
+tests/test_localization.py
+  s_0ce51aedfdff75::t_9a20cb27465766 26
+  s_0ce51aedfdff75::t_0cee4e3c6674fa 19-25,27-32
+docs/development/release.md
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 32-33,40
+tests/test_self_hosted.py
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 61,144
+tests/replyHeading.test.ts
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 16-25,28-33,54,56-58,64
+packages/core/src/opendirector/agent/runtime.py
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 149-150
+tests/test_self_hosted_proxy.py
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 79
+packages/core/src/opendirector/domain/creation/impact.py
+  s_0ce51aedfdff75::t_c7f4005ff8a6fe 39,66
+packages/core/src/opendirector/agent/deepseek.py
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 62
+apps/desktop/package.json
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 3
+src/backend/generationImpactText.ts
+  s_0ce51aedfdff75::t_3f6658bad40a94 30-38
+packages/core/src/opendirector/integrations/providers.py
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 17,237-239
+docs/development/ci-failures.md
+  s_0ce51aedfdff75::t_9a20cb27465766 4-9
+docs/architecture/workspace-modes-rfc.zh-CN.md
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 16,41,242
+packages/core/src/opendirector/agent/native.py
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 147,202-216,505-506
+src/contracts/generated.ts
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 923,1533-1537,3118,3727-3730
+  s_0ce51aedfdff75::t_a6b38010823f4f 3731
+docs/development/i18n.md
+  s_0ce51aedfdff75::t_9a20cb27465766 73
+scripts/ci/release_wheel_hashes.py
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 1-32
+tests/test_ci_scope.py
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 336,340,348-350,372-418
+pyproject.toml
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 8
+src/canvas/workspace/state.ts
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 11,261
+tests/test_runtime_catalog.py
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 116,118
+tests/generationImpact.test.ts
+  s_0ce51aedfdff75::t_0cee4e3c6674fa 45-48
+tests/test_reference_image_orientation.py
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 1-46
+tests/browser/creation_server.py
+  s_0ce51aedfdff75::t_ad9824c01fe9e5 167-168
+apps/desktop/package-lock.json
+  s_0ce51aedfdff75::t_3e12276c996328 3,9
+package-lock.json
+  s_0ce51aedfdff75::t_3c219fc9eb02ec 3,9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.16",
+  "base_commit_sha": "eb2127063b82535699cf5dc651307d3434f11d81",
+  "prompts": {},
+  "sessions": {
+    "s_0ce51aedfdff75": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20ae6-0b61-7891-bbf2-04c875199b67",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "qingpeng <qing.peng@zoom.us>"
+    }
+  }
+}
