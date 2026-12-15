@@ -465,16 +465,17 @@ Validation uses short temporary directories, Python 3.12, Node 24.22.1, the prev
 
 Base `2b521215bb937e99d86cc3e155edeb1aa8fddf95` moved the web client, application services and tests. The reproduction paths above follow the new layout. Earlier dated observations belong to their original revisions. Both impact test modules appear in `python scripts/ci/check_test_layers.py --list-shard core`. The existing Pipeline planner continues to own execution and assembly reuse.
 
-Two regression tests failed after the mechanical merge. Run them in the Python environment described above.
+The mechanical merge failed the local recipe and FastH3 checks. Candidate review identified a further failure for managed Breeze audio. Run the regression tests in the Python environment described above.
 
 ```sh
-python -m pytest -q tests/python/creation/test_generation_impact_queries.py -k local_recipe
+python -m pytest -q tests/python/creation/test_generation_impact_queries.py -k 'local_recipe or managed_breeze'
 python -m pytest -q tests/python/creation/test_generation_impact.py -k native_h3
 ```
 
 | Input or action | Before the fix | Observed after the fix |
 | --- | --- | --- |
 | Query a persisted adopted Job with the original local recipe | `changed / stale` | `equal / reusable` through HTTP and Agent with a model double |
+| Query adopted Breeze TTS 2 audio with the original Metal or CUDA recipe | `changed / stale` because a fresh catalog omitted the deployment's voice rules | `equal / reusable` through HTTP and Agent. The generation service's catalog supplies `voiceLibrary` for both recipes |
 | Switch recipes while keeping the configuration ID | The original recipe was already being compared against missing metadata | `changed / stale` |
 | Fail recipe lookup or omit the engine registry for the adopted local configuration | The lookup was skipped | `unresolved / unknown` |
 | Disable a FastH3 guide reference still named by the segment | `changed / stale` | `unresolved / unknown` with `input_unresolved` |
@@ -486,7 +487,7 @@ For a live read check, use the persisted four-configuration `saved` fixture in [
 
 Chromium 151 passed the existing canvas locale check. A separate browser harness loaded the production client and formatter from Vite. The label switched between “Existing result can be reused” and “已有结果可复用”. A budget of three returned `422 / impact_scope_exceeded` in both locales. Using the project ID as the root returned `404 / missing_object` and the localized messages recorded above. There is no impact panel in this change.
 
-本轮把查询适配到上游目录、引擎配方和 FastH3 原生导帧契约。浏览器客户端、CLI 和 Agent 读取同一个隔离工程，返回相同报告。验证使用模型替身和已有工程文件，未执行真实推理、分段续写、整片拼接或远端缓存恢复。
+本轮把查询适配到上游目录、引擎配方和 FastH3 原生导帧契约。对于 Breeze TTS 2，查询复用生成服务的模型目录，保留部署关联的音色库规则。Metal 和 CUDA 配方使用模拟部署和真实落盘的 WAV，HTTP 和 Agent 均正确判定未改动的结果可复用。浏览器客户端、CLI 和 Agent 读取同一个隔离工程，返回相同报告。验证使用模型替身和已有工程文件，未执行真实推理、分段续写、整片拼接或远端缓存恢复。
 
 #### Local FFmpeg boundary
 

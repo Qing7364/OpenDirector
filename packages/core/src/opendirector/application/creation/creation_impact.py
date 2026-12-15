@@ -25,10 +25,11 @@ MAX_IMPACT_EDGES = 20000
 
 
 class CreationImpact:
-    def __init__(self, projects, *, availability=None, assets=None, local_engines=None):
+    def __init__(self, projects, *, availability=None, assets=None, configs=None, local_engines=None):
         from opendirector.application.library.creation_assets import CreationAssets
         self.projects = projects
         self.availability = availability
+        self.configs = configs
         self.local_engines = local_engines
         self.assets = assets if assets is not None else CreationAssets(projects)
 
@@ -36,7 +37,7 @@ class CreationImpact:
         from opendirector.application.creation.creation_generation import generation_model_snapshot
         from opendirector.application.providers.model_availability import ModelAvailability
         snapshot = self.projects.snapshot(query.projectId)
-        configs = gateway().models(self.projects.local.repository)
+        configs = self.configs if self.configs is not None else gateway().models(self.projects.local.repository)
         models = {}
         # The project, catalog and capability observations have independent read
         # boundaries. Report versions identify only the project snapshot; this

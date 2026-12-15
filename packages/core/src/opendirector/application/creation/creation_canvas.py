@@ -1273,6 +1273,7 @@ class CreationCanvas:
             if resolved_availability is None:
                 resolved_availability = getattr(generation, 'availability', None)
             return CreationImpact(self.projects, availability=resolved_availability, assets=self.assets,
+                                  configs=getattr(generation, 'configs', None),
                                   local_engines=getattr(generation, 'local_engines', None)).query(query)
         snapshot = self.projects.snapshot(query.projectId)
         history = CreationHistory(self.projects)

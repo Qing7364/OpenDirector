@@ -158,6 +158,55 @@ def test_local_recipe_is_part_of_the_current_model_across_http_and_agent(tmp_pat
     assert provider.calls == 1 and store.snapshot(pid) == before
 
 
+@pytest.mark.parametrize('recipe', ['breeze-tts-2', 'breeze-tts-2-cuda'])
+def test_managed_breeze_keeps_voice_rules_across_http_and_agent(tmp_path, recipe):
+    from unittest.mock import AsyncMock, Mock
+    from opendirector.infrastructure.cuda_inference import CudaInferenceBackend
+    from test_local_models import FakeBackend, deploy
+    from test_result_artifacts import wav
+
+    backend = FakeBackend(tmp_path)
+    if recipe == 'breeze-tts-2-cuda':
+        backend.catalog = CudaInferenceBackend.catalog
+        backend.other_platform_recipes = CudaInferenceBackend.other_platform_recipes
+    provider = Mock(spec=['validate', 'generate'], generate=AsyncMock(return_value=('wav', wav())))
+    project = new_project(tmp_path)
+    store, pid, session = project
+    app = create_app(store.local, local_inference_backend=backend, generation_provider=provider)
+    with TestClient(app, headers={'X-OpenDirector-Request': '1'}) as api:
+        configs = app.state.local_models.configs
+        config = configs.resolve(deploy(api, recipe)['configId'], 'audio')
+        runner = CreationGeneration(store, configs, provider)
+        runner.local_engines = app.state.local_engines
+        request = command(project, config)
+        query = impact_query(pid, [request.payload.specId])
+
+        async def generate_and_query():
+            try:
+                receipt = await runner.execute(request, session=session)
+                assert receipt.status == 'accepted', receipt.issues
+                await settled(runner)
+                before = store.snapshot(pid)
+                assert before.jobs[0].status == 'succeeded'
+                model = before.jobs[0].inputSnapshot.model
+                assert model.localRecipeId == recipe and model.inputRules.voiceLibrary is not None
+                assert before.generationSpecs[0].currentResultId is not None
+                agent = await AgentTools(store, runner, configs).execute(pid, uuid4(), session, 'impact',
+                    'query', dict(type='generation.impact', rootSpecIds=[str(request.payload.specId)]), [], None)
+                return before, agent
+            finally:
+                await runner.close()
+
+        before, agent = asyncio.run(generate_and_query())
+        response = api.post(f'/api/creation/projects/{pid}/queries', json=query.model_dump(mode='json'))
+        assert response.status_code == 200, response.text
+        assert response.json() == agent
+        item, = agent['items']
+        assert (item['inputState'], item['reuseState']) == ('equal', 'reusable')
+        assert store.snapshot(pid) == before
+        provider.generate.assert_awaited_once()
+
+
 def files_under(path):
     return {str(p.relative_to(path)): hashlib.sha256(p.read_bytes()).hexdigest()
             for p in path.rglob('*') if p.is_file() and not p.name.endswith('.lock')}
