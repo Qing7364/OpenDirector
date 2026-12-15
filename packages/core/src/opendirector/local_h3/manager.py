@@ -32,7 +32,7 @@ class LocalH3Manager:
             capabilities=capabilities, running=healthy,
             port=running.port if healthy else None, pid=running.pid if healthy else None)
         value = status.as_dict()
-        value.update({'tier': 'lite', 'license': 'GPL-3.0 (ComfyUI) + MiniMax H3 Community License',
+        value.update({'tier': 'lite', 'license': catalog.LICENSE,
                       'totalBytes': catalog.install_bytes(catalog.CAPABILITY_IDS),
                       'modelsBytes': catalog.artifact_bytes(catalog.artifacts_for(catalog.CAPABILITY_IDS)),
                       'configuredPort': self.supervisor.port,
@@ -42,9 +42,8 @@ class LocalH3Manager:
     def catalog(self) -> dict:
         return catalog.catalog()
 
-    def hardware(self, capabilities=None) -> dict:
-        return hardware.checks(capabilities, self.layout.root.parent if self.layout.root.parent.exists()
-                               else self.root)
+    def hardware(self, capabilities: list[str] | tuple[str, ...] | None = None) -> dict[str, object]:
+        return hardware.checks(capabilities, self.layout.root, self.layout.models)
 
     @property
     def layout(self):
@@ -63,10 +62,8 @@ class LocalH3Manager:
     def uninstall(self, capabilities=None, *, models: bool = False,
                   framework: bool = False) -> InstallStatus:
         """Stop the runtime before deleting files it may have open."""
-        try:
-            self.supervisor.stop()
-        except Exception:
-            pass
+        self.supervisor.stop()
+        self.supervisor.require_stopped()
         return self.installer.uninstall(capabilities=capabilities, models=models,
                                         framework=framework)
 
@@ -81,10 +78,8 @@ class LocalH3Manager:
             return self.status()
         if current == target or current in target.parents:
             raise ValueError('安装路径不能位于当前安装目录内部。')
-        try:
-            self.supervisor.stop_all()
-        except Exception:
-            pass
+        self.supervisor.stop_all()
+        self.supervisor.require_stopped()
         if move and current.exists() and any(current.iterdir()):
             if target.exists() and any(target.iterdir()):
                 raise LocalH3Error('local_h3_path', detail='目标目录不为空，请选择空目录。')
@@ -113,7 +108,7 @@ class LocalH3Manager:
                     if installed.get(capability)]
         port = running.port if healthy else self.supervisor.port
         return {'kind': 'video', 'url': f'http://127.0.0.1:{port}',
-                'modelId': 'minimax-h3-lite', 'connectionType': 'self_hosted', 'protocol': 'comfyui',
+                'modelId': catalog.MODEL_ID, 'connectionType': 'self_hosted', 'protocol': 'comfyui',
                 'authMode': 'none', 'localCapabilities': selected}
 
     async def generate(self, prompt: str, *, width: int = 864, height: int = 480, seconds: float = 5.0,

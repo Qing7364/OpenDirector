@@ -17,9 +17,9 @@ This records the dependency/reuse foundation for [#355](https://github.com/Think
 
 Use `generation.impact` through `POST /api/creation/projects/{projectId}/queries`, the existing Agent query tool, or `opendirector --project PROJECT_UUID query generation.impact --file impact-query.json`. The HTTP request uses the existing local-API request-header protection. No editing session is required.
 
-- Query and report definitions: [commands.py](../../packages/core/src/opendirector/domain/creation/commands.py), [impact.py](../../packages/core/src/opendirector/domain/creation/impact.py), [generated TypeScript](../../src/contracts/generated.ts).
-- Frontend: `CreationClient.generationImpact(rootSpecIds, { signal, maxNodes })` in [creationClient.ts](../../src/backend/creationClient.ts). The options are optional. It performs a read without installing the response as a project snapshot or entering the mutation queue.
-- Display: pass stable states/reasons to `generationImpactText(code, t)` in [generationImpactText.ts](../../src/backend/generationImpactText.ts). Unknown codes have a translated fallback; no provider payload is rendered.
+- Query and report definitions: [commands.py](../../packages/core/src/opendirector/domain/creation/commands.py), [impact.py](../../packages/core/src/opendirector/domain/creation/impact.py), [generated TypeScript](../../apps/web/src/contracts/generated.ts).
+- Frontend: `CreationClient.generationImpact(rootSpecIds, { signal, maxNodes })` in [creationClient.ts](../../apps/web/src/backend/creationClient.ts). The options are optional. It performs a read without installing the response as a project snapshot or entering the mutation queue.
+- Display: pass stable states/reasons to `generationImpactText(code, t)` in [generationImpactText.ts](../../apps/web/src/backend/generationImpactText.ts). Unknown codes have a translated fallback; no provider payload is rendered.
 - Show both `inputState` and `reuseState`, the reasons and original `baselineJobId`/`activeJobIds`. Retain `projectVersion`, `eventCursor` and object revisions for context; they do not reserve a future edit. Any workbench action continues through existing commands with current versions, locks and authorization.
 - Reports cover all project generation configurations. `relation` is relative to the requested roots; `timelineConsumers` covers only those roots and their downstream configurations. Consumers are discriminated as `clip` with `clipId`, or `text_overlay` with `overlayId`. Fixed asset usage and source associations are review evidence, not automatic replacement instructions. Recoverable failures and unresolved cancellations retain their original `activeJobIds`.
 
@@ -58,14 +58,14 @@ The two 20,000 limits govern independent collections, so neither constant is der
 
 | Constant | Counted entries | Relationship |
 | --- | --- | --- |
-| `MAX_IMPACT_EDGES` in `application/creation_impact.py` | Active references before resolution, and expanded dependency edges after resolution | Each collection must be at or below the limit; their counts are not added together. A subject reference can expand to multiple asset edges. |
+| `MAX_IMPACT_EDGES` in [creation_impact.py](../../packages/core/src/opendirector/application/creation/creation_impact.py) | Active references before resolution, and expanded dependency edges after resolution | Each collection must be at or below the limit; their counts are not added together. A subject reference can expand to multiple asset edges. |
 | `GENERATION_IMPACT_EVIDENCE_LIMIT` in `domain/rule_facts.py` | Retained active/recoverable Job IDs across the project plus timeline consumers in the requested downstream scope | These two counts share one combined budget; dependency edges do not consume it. |
 
 Both budgets currently equal 20,000, but changing one does not change the other. Increasing `maxNodes` affects only the configuration budget. Every applicable budget must pass before a report is returned.
 
 HTTP and Agent queries read the generation service's existing capability observations without refreshing them. Repeated queries reuse the safe asset reader's bounded file-signature verification cache; replaced or deleted files are checked again. Project directory resolution remains under the existing storage lock. This does not introduce a new persistent index or claim a measured production throughput improvement.
 
-Direct application callers should pass their owning generation service's `availability` and shared `assets` when constructing `CreationCanvas`. An explicit query-level `availability` takes precedence over the constructor value. Without an injected capability service, the standalone reader has only local configuration rules, not another process's transient observations; it closes its own probe after capturing those rules.
+Direct application callers can pass shared `assets` to `CreationCanvas` and the owning service as `generation` to `query` or `query_snapshot`. The query uses the service's local engine registry. An explicit query-level `availability` takes precedence over the constructor value, followed by the generation service's observations. A standalone reader closes its own probe after capturing local rules. Without the registry it cannot confirm a previously managed recipe for the same model configuration.
 
 Impact error copy is maintained in [impact_messages.py](../../packages/core/src/opendirector/domain/creation/impact_messages.py). Application guards reference the catalog while retaining their existing error codes. The HTTP boundary matches both the code and catalog fallback to preserve specific English guidance for `invalid_input` and `missing_object`. Other operations retain their shared generic translations; error codes and HTTP status handling remain unchanged.
 
@@ -76,8 +76,8 @@ If a clip is explicitly connected through an ordinary material node containing a
 Run with Python 3.12 and the Node version in `.nvmrc`, using the [validation guide](validation.md) for setup:
 
 ```bash
-PYTHONPATH=packages/core/src:apps/api/src:tests .venv/bin/python -m pytest tests/test_generation_impact.py tests/test_generation_impact_queries.py -q
-node --test tests/generationImpact.test.ts tests/creationClient.test.ts
+PYTHONPATH=packages/core/src:apps/api/src:tests .venv/bin/python -m pytest tests/python/creation/test_generation_impact.py tests/python/creation/test_generation_impact_queries.py -q
+node --test tests/web/creation/generationImpact.test.ts tests/web/creation/creationClient.test.ts
 .venv/bin/python scripts/generate_contracts.py --check
 PYTHONPATH=packages/core/src:apps/api/src .venv/bin/lint-imports
 npm run check:i18n
@@ -120,7 +120,7 @@ One independent review identified seven important gaps: shared capability observ
 
 The material-node regression initially failed because `sourceItemId` was null; the generation-node case passed. The correction retains the existing connected source identity independently of whether that source follows a generation spec. The regression verifies the retained B1 asset after B2 adoption, both source roles, a clip without a connection, the unchanged A → B → C dependency graph and an unchanged project snapshot.
 
-After this correction, `tests/test_generation_impact.py`, `tests/test_generation_impact_queries.py` and `tests/test_creation_contracts.py` passed together: 141 cases, with the same dependency deprecation warning. The frontend impact/client tests passed 34 cases; generated contracts and all four import boundaries passed. These focused checks cover the follow-up; the complete CPU/frontend counts above belong to the earlier recorded revision.
+After this correction, `tests/python/creation/test_generation_impact.py`, `tests/python/creation/test_generation_impact_queries.py` and `tests/python/core/test_creation_contracts.py` passed together: 141 cases, with the same dependency deprecation warning. The frontend impact/client tests passed 34 cases; generated contracts and all four import boundaries passed. These focused checks cover the follow-up; the complete CPU/frontend counts above belong to the earlier recorded revision.
 
 ### Contract and message review follow-up, 2026-11-23
 
@@ -156,7 +156,7 @@ The merged tree passed 351 Python regressions across impact queries, contracts, 
 These focused Python checks validate the final conflict resolution. The 2,970-pass complete CPU run above belongs to `35e2fd9c` before this last upstream integration; it is not a full-suite result for the final merge. No additional workbench browser acceptance is claimed.
 
 ```bash
-PYTHONPATH=packages/core/src:apps/api/src:tests .venv/bin/python -m pytest tests/test_generation_impact.py tests/test_generation_impact_queries.py tests/test_creation_contracts.py tests/test_localization.py tests/test_agent_gateway.py tests/test_cli.py tests/test_creation_api.py tests/test_creation_canvas_service.py tests/test_creation_assets.py tests/test_creation_history_service.py tests/test_agent_metadata.py tests/test_rule_facts.py -q
+PYTHONPATH=packages/core/src:apps/api/src:tests .venv/bin/python -m pytest tests/python/creation/test_generation_impact.py tests/python/creation/test_generation_impact_queries.py tests/python/core/test_creation_contracts.py tests/python/docs/test_localization.py tests/python/agent/test_agent_gateway.py tests/python/core/test_cli.py tests/python/core/test_creation_api.py tests/python/creation/test_creation_canvas_service.py tests/python/assets/test_creation_assets.py tests/python/creation/test_creation_history_service.py tests/python/agent/test_agent_metadata.py tests/python/core/test_rule_facts.py -q
 npm test
 ```
 
@@ -169,7 +169,7 @@ The inspected paths are expected uploads, so the assessment for those paths is a
 - User-selected or generated media passes through `CreationProjection.importFile` / `importResource`, tool asset upload, and `CreationClient.importBlob`. The helper sends bytes as the PUT body to `/api/creation/projects/{projectId}/uploads/{handle}`. The filename is encoded into `X-Asset-Name`; neither it nor the bytes chooses a request host. Registration uses the existing `asset.import` command afterward.
 - `createVoice` puts the selected audio and form values into multipart data and sends it to `/api/voices`; the model ID is encoded with `URLSearchParams`. This is the explicit voice-upload workflow, whose configured provider use is a separate backend operation.
 - `request` uses a root-relative `/api` destination. The web proxy's target is application configuration, not file data. The desktop proxy checks the owned app/Host origins, strips caller credentials, sets `redirect: 'manual'`, and rejects redirects. Its Host credential is attached only to that owned target.
-- `tests/apiFileTransfer.test.ts` exercises the production upload/request functions with synthetic bytes over real loopback HTTP. URL-like filenames, file contents and form values remain data; the asset PUT and multipart voice POST retain their application API paths. A pre-aborted asset upload sends no request. Asset registration is deliberately stopped after transport, so this does not claim real media validation or provider execution. `apps/desktop/tests/host.test.mjs` independently covers foreign-origin rejection, redirect rejection and streamed uploads.
+- `tests/web/assets/apiFileTransfer.test.ts` exercises the production upload/request functions with synthetic bytes over real loopback HTTP. URL-like filenames, file contents and form values remain data; the asset PUT and multipart voice POST retain their application API paths. A pre-aborted asset upload sends no request. Asset registration is deliberately stopped after transport, so this does not claim real media validation or provider execution. `apps/desktop/tests/host.test.mjs` independently covers foreign-origin rejection, redirect rejection and streamed uploads.
 
 The code-scanning alert API returned HTTP 403, and the Actions run exposed no downloadable SARIF artifact. Therefore the nine individual CodeQL traces could not be matched exhaustively to callers. This is a source-and-transport assessment of the inspected paths, not a claim that all nine traces were retrieved or that CodeQL was rerun locally. No alert was dismissed and no suppression, request-routing change or security-threshold change was made.
 
@@ -178,7 +178,7 @@ The code-scanning alert API returned HTTP 403, and the Actions run exposed no do
 Reproduce the transport checks after installing the desktop package's locked dependencies:
 
 ```bash
-node --test tests/apiFileTransfer.test.ts apps/desktop/tests/host.test.mjs
+node --test tests/web/assets/apiFileTransfer.test.ts apps/desktop/tests/host.test.mjs
 ```
 
 ### Upstream presets and limit documentation, 2026-11-28
@@ -241,8 +241,8 @@ Validation of the merged implementation, before its merge commit:
 The two Python runs cover 444 distinct cases and retain the existing dependency deprecation warning. They validate the affected integration paths; the earlier 3,190-pass complete CPU run belongs to `b1c45455`, not this merge. No additional live provider or workbench browser acceptance is claimed.
 
 ```bash
-PYTHONPATH=packages/core/src:apps/api/src:tests .venv/bin/python -m pytest tests/test_generation_impact.py tests/test_generation_impact_queries.py tests/test_creation_generation_service.py tests/test_creation_contracts.py tests/test_query_guidance.py tests/test_pipeline.py tests/test_creation_api.py tests/test_creation_canvas_service.py tests/test_creation_assets.py tests/test_creation_storage.py -q
-PYTHONPATH=packages/core/src:apps/api/src:tests .venv/bin/python -m pytest tests/test_agent_metadata.py tests/test_agent_gateway.py tests/test_cli.py tests/test_localization.py -q
+PYTHONPATH=packages/core/src:apps/api/src:tests .venv/bin/python -m pytest tests/python/creation/test_generation_impact.py tests/python/creation/test_generation_impact_queries.py tests/python/creation/test_creation_generation_service.py tests/python/core/test_creation_contracts.py tests/python/agent/test_query_guidance.py tests/python/creation/test_pipeline.py tests/python/core/test_creation_api.py tests/python/creation/test_creation_canvas_service.py tests/python/assets/test_creation_assets.py tests/python/core/test_creation_storage.py -q
+PYTHONPATH=packages/core/src:apps/api/src:tests .venv/bin/python -m pytest tests/python/agent/test_agent_metadata.py tests/python/agent/test_agent_gateway.py tests/python/core/test_cli.py tests/python/docs/test_localization.py -q
 npm test
 ```
 
@@ -252,7 +252,7 @@ This synchronization combines published PR head `2254e834cd65b24bfce4c2a0b84d866
 
 Upstream [#541](https://github.com/ThinkFlowLab/OpenDirector/pull/541) added keyframe references. A followed keyframe reached the impact edge builder but failed its narrower role enum. Before the correction, the followed-keyframe comparison and the real CLI-created project's HTTP impact query both failed with `ImpactDependency.role` validation errors. Saved references, resolved execution inputs and impact edges now share `ReferenceRole`. The regression also checks that moving a keyframe from 1,250 ms to 2,500 ms marks the adopted input stale, retains 1,250 ms in the accepted Job, and keeps pinned references out of the follow graph.
 
-The [keyframe request](fixtures/generation-impact-keyframe-request.json) and [HTTP response](fixtures/generation-impact-keyframe-response.json) were captured from the corrected CLI/HTTP regression on December 1. The scenario imports two real 64×48 PNG files, creates two material nodes, then creates a video configuration with an ordinary reference and a keyframe at 1.25 seconds. The HTTP query returns 200, both source node identities, the `keyframe` role and confirmed inputs. It returns `no_result` because this scenario submits no generation. The capture exercises FastAPI's HTTP boundary through TestClient; it is not a browser recording or a real model run. Reproduce with `tests/test_h3_keyframes.py::test_the_cli_creates_a_video_with_a_keyframe_at_its_time`; object UUIDs vary per run.
+The [keyframe request](fixtures/generation-impact-keyframe-request.json) and [HTTP response](fixtures/generation-impact-keyframe-response.json) were captured from the corrected CLI/HTTP regression on December 1. The scenario imports two real 64×48 PNG files, creates two material nodes, then creates a video configuration with an ordinary reference and a keyframe at 1.25 seconds. The HTTP query returns 200, both source node identities, the `keyframe` role and confirmed inputs. It returns `no_result` because this scenario submits no generation. The capture exercises FastAPI's HTTP boundary through TestClient; it is not a browser recording or a real model run. Reproduce with `tests/python/providers/test_h3_keyframes.py::test_the_cli_creates_a_video_with_a_keyframe_at_its_time`; object UUIDs vary per run.
 
 The #212 issue and #342 PR remain open on recheck; the #355 interface request still has no reply. No replacement workbench or duplicate storyboard audit was added. The branch continues to use `Refs #355`, with full continuation, workbench UI and creative-quality acceptance outside this query's scope.
 
@@ -281,7 +281,7 @@ The complete-run log/profile paths are `test-results/impact-dec01-python-final.l
 impact_test_base=$(mktemp -d /tmp/od480.XXXXXX)
 OPENDIRECTOR_REAL_CLI=1 PYTHONPATH=packages/core/src:apps/api/src:tests .venv/bin/python -m pytest tests -q -ra -m cpu --basetemp="$impact_test_base" --ci-profile=test-results/impact-dec01-python-final.json
 .venv/bin/python scripts/ci/check_test_layers.py --profile test-results/impact-dec01-python-final.json --require-executed
-node --test tests/apiFileTransfer.test.ts apps/desktop/tests/host.test.mjs
+node --test tests/web/assets/apiFileTransfer.test.ts apps/desktop/tests/host.test.mjs
 ```
 
 #### CodeQL evidence and remaining limit
@@ -410,7 +410,7 @@ The failed full attempt remains in `media.log` / `media.json`; the isolated brow
 
 The source-diff SHA-256 against the pinned main, excluding `docs/**`, is `446a7d41ee31041e5a06ac4275fac300e3672130c7909008889632a577e7c705`. Profiles record the pre-merge HEAD because validation precedes the merge commit; the tested source stays fixed and documentation is checked separately. Local evidence names include `reference-red-text.log`, `focused-final.json`, `core.json`, `agent-cli.json`, `native.json`, and the media attempts. Earlier entries above belong to their stated revisions.
 
-Reproduce with the merged dependency locks and the [current shard validation commands](validation.md#python-shard-registration): collect the complete CPU inventory, resolve each shard with `--list-shard`, execute every returned file with `-m cpu --ci-profile=...`, then validate each successful profile with `--verify-shard`. Compare the actual three profile node-ID multisets with the complete inventory before claiming exact identity coverage. Run bundled OpenCode separately with `OPENDIRECTOR_REAL_CLI=1` and `-k real_opencode` on `tests/test_native_runtime.py tests/test_agent_visual_gate.py`.
+Reproduce with the merged dependency locks and the [current shard validation commands](validation.md#python-shard-registration): collect the complete CPU inventory, resolve each shard with `--list-shard`, execute every returned file with `-m cpu --ci-profile=...`, then validate each successful profile with `--verify-shard`. Compare the actual three profile node-ID multisets with the complete inventory before claiming exact identity coverage. Run bundled OpenCode separately with `OPENDIRECTOR_REAL_CLI=1` and `-k real_opencode` on `tests/python/agent/test_native_runtime.py tests/python/agent/test_agent_visual_gate.py`.
 
 At this pre-publication validation, Release checks, CodeQL and DSH plugin checks have not run on the integration. No local full browser gate, complete native/platform matrix or live commercial/GPU provider acceptance is claimed. Existing fixtures use real project commands and files with model doubles, and still validate against the generated report contracts. The upload request helper, voice uploader and desktop proxy match the target main; local transport tests do not classify the unavailable complete CodeQL traces or clear the historical alert.
 
@@ -418,7 +418,7 @@ At this pre-publication validation, Release checks, CodeQL and DSH plugin checks
 
 [The current-head review](https://github.com/ThinkFlowLab/OpenDirector/pull/480#pullrequestreview-6259906392) identified repeated setup hidden behind per-asset availability caching. `reference_available(..., snapshot=...)` creates a snapshot reader for each distinct asset, resolving the directory and indexing every snapshot asset each time. The query now lazily creates one existing `snapshot_media_reader` and passes each asset through the existing `check_reference_media`. The reader stays local to that query; later queries create a fresh reader.
 
-Reproduce with `pytest tests/test_generation_impact_queries.py -k shares_one_reader -q`. The real-project fixture generates A → B → C and independent D with four different PNG outputs; A and B are also inputs to downstream jobs. Only model generation is doubled. The same regression runs through the application service, HTTP and Agent entry points.
+Reproduce with `pytest tests/python/creation/test_generation_impact_queries.py -k shares_one_reader -q`. The real-project fixture generates A → B → C and independent D with four different PNG outputs; A and B are also inputs to downstream jobs. Only model generation is doubled. The same regression runs through the application service, HTTP and Agent entry points.
 
 | Entry | Reader constructions before correction | Reader constructions after correction |
 | --- | --- | --- |
@@ -460,3 +460,40 @@ The two semantic questions do not require algorithm changes. A four-node chain a
 本次核实后修复了英文具体错误提示、查询级能力参数透传、临时探针释放和九项展示标签。`pending_upstream` 原本就会沿依赖链传播；时间线保留来源节点关联也不等于实时生成依赖。相应测试与双语说明已补齐，未引入工作台界面、自动执行或自动采用。上传传输测试仍属于先前明确要求的 CodeQL 调查范围；macOS socket 路径环境记录已移至 CI 失败文档。
 
 Validation uses short temporary directories, Python 3.12, Node 24.22.1, the previously documented FFmpeg/FFprobe pair and Chrome for Testing 151. The prior installed Chrome 158 failure is not claimed resolved. Models remain doubled; live-provider, large-project latency and full continuation/recovery acceptance are outside this correction. Nonvisual query/error receipts and formatter output are the artifacts; no rendered workbench is claimed.
+
+### Upstream refactor and impact checks, 2026-12-15
+
+Base `2b521215bb937e99d86cc3e155edeb1aa8fddf95` moved the web client, application services and tests. The reproduction paths above follow the new layout. Earlier dated observations belong to their original revisions. Both impact test modules appear in `python scripts/ci/check_test_layers.py --list-shard core`. The existing Pipeline planner continues to own execution and assembly reuse.
+
+Two regression tests failed after the mechanical merge. Run them in the Python environment described above.
+
+```sh
+python -m pytest -q tests/python/creation/test_generation_impact_queries.py -k local_recipe
+python -m pytest -q tests/python/creation/test_generation_impact.py -k native_h3
+```
+
+| Input or action | Before the fix | Observed after the fix |
+| --- | --- | --- |
+| Query a persisted adopted Job with the original local recipe | `changed / stale` | `equal / reusable` through HTTP and Agent with a model double |
+| Switch recipes while keeping the configuration ID | The original recipe was already being compared against missing metadata | `changed / stale` |
+| Fail recipe lookup or omit the engine registry for the adopted local configuration | The lookup was skipped | `unresolved / unknown` |
+| Disable a FastH3 guide reference still named by the segment | `changed / stale` | `unresolved / unknown` with `input_unresolved` |
+| Reverse source frames from `[0, 21]` to `[21, 0]` | The stored parameter order already affected the fingerprint | `changed / stale` at `spec.parameters`. The saved Job retains `[0, 21]` |
+
+The model comparison uses the same public fields, effective rules and local engine metadata as acceptance. The FastH3 case uses a typed snapshot fixture and the native guide resolver. It exercises neither model inference nor guide extraction. Separate checks reused the Windows MOSS fixture with simulated ComfyUI HTTP for BF16 and recovered INT8 jobs. The current fingerprint matched the original in both. Additional adapter settings still yielded `unknown` with `execution_basis_incomplete`.
+
+For a live read check, use the persisted four-configuration `saved` fixture in [test_generation_impact_queries.py](../../tests/python/creation/test_generation_impact_queries.py) and select B. Serve that isolated project with the application API and point Vite at the loopback server. Compare the browser client's `generationImpact([B])`, the CLI query over HTTP and the Agent query on the same snapshot. The image provider was a double. All three reports matched at cursor 31 with four reusable items and two dependencies. The project snapshot and the four initial provider calls stayed unchanged.
+
+Chromium 151 passed the existing canvas locale check. A separate browser harness loaded the production client and formatter from Vite. The label switched between “Existing result can be reused” and “已有结果可复用”. A budget of three returned `422 / impact_scope_exceeded` in both locales. Using the project ID as the root returned `404 / missing_object` and the localized messages recorded above. There is no impact panel in this change.
+
+本轮把查询适配到上游目录、引擎配方和 FastH3 原生导帧契约。浏览器客户端、CLI 和 Agent 读取同一个隔离工程，返回相同报告。验证使用模型替身和已有工程文件，未执行真实推理、分段续写、整片拼接或远端缓存恢复。
+
+#### Local FFmpeg boundary
+
+The first complete CPU attempt with FFmpeg 9.0.2 and FFprobe 8.1 failed both early-audio cases in [test_ffmpeg_frame_sync.py](../../tests/python/media_tools/test_ffmpeg_frame_sync.py). A clean export of the same upstream base reproduced both failures. The 24 video frames remained intact, but the padded MP4 and WebM durations measured 1.230658 s and 1.248 s against the 1 s target with a one-frame tolerance. [The upstream media job](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/49503823051/job/152401037863) used FFmpeg and FFprobe 4.4.2 on Ubuntu. With a task-local FFmpeg 4.4.1 and the same FFprobe 8.1 on macOS, all seven frame-sync tests passed on both trees. The base durations were 1.020998 s and 1.008 s. The PR changes neither media processing nor these tests. The newer-FFmpeg duration discrepancy remains open.
+
+The same FFmpeg 9.0.2 attempt also failed two native H3 upload cases on both the candidate and the exported base. FFmpeg rejected `-vsync` during guide extraction. The H3 and frame-sync modules passed together with 4.4.1 (35 tests). Application code and the media tests are unchanged for these upstream behaviors.
+
+A fifth failure in that first run was the macOS storage fixture. The runtime filesystem had 3,774,095,360 bytes free and the test requires over 6 GiB. A dedicated temporary 6,400 MiB RAM volume provided the runtime directory. The test mounted its own separate 2 GiB APFS weight volume and all five local-model storage cases passed. The initial media shard also exposed a missing sibling `ffprobe` next to the temporary FFmpeg executable. Providing FFprobe 8.1 there restored the 1080p inspection test. These checks use the original test assertions and CI selections.
+
+Only the storage module needs the separate runtime volume. Running the entire core shard on the temporary HFS+ volume also affected file-change and permission checks, so that experimental run was interrupted and excluded from the results. The local rerun uses the same core file list in four batches, with the CI, creation and remaining provider-related batches on the host APFS filesystem. Compare the combined test IDs and outcomes with the complete CPU inventory. The hosted workflow retains its normal three shards.

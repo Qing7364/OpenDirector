@@ -6,6 +6,7 @@ abandoned intents, and directory-changing commands keep catalog coordination.
 """
 from collections.abc import Callable
 import os
+import time
 from uuid import UUID
 
 from filelock import FileLock, Timeout
@@ -90,24 +91,39 @@ class CommitPublication:
                session=None, source='ui', files=(), deletes=(), with_history=False):
         if source not in {'ui', 'agent', 'background', 'external'}:
             raise ProjectError('无效的命令来源。')
-        if command.type in {'project.rename', 'project.trash'}:
-            return self._commit(command, apply, session, source, files, deletes, with_history)
+        if command.type == 'project.rename':
+            with self._publication_lock(command.projectId):
+                return self._commit(command, apply, session, source, files, deletes, with_history, catalog_lock=True)
+        if command.type == 'project.trash':
+            with self._tool_lock(command.projectId), self._publication_lock(command.projectId), self._conv_lock(command.projectId):
+                return self._commit(command, apply, session, source, files, deletes, with_history, catalog_lock=True)
         with self._publication_lock(command.projectId):
-            return self._commit(command, apply, session, source, files, deletes, with_history)
+            return self._commit(command, apply, session, source, files, deletes, with_history, catalog_lock=False)
 
-    def _commit(self, command, apply, session, source, files, deletes, with_history):
-        with self._write_basis(command.projectId, command.commandId, with_history=with_history) as (db, path, manifest, head, records, duplicate):
+    def _commit(self, command, apply, session, source, files, deletes, with_history, *, catalog_lock=False):
+        with self._write_basis(command.projectId, command.commandId, with_history=with_history, catalog_lock=catalog_lock) as (db, path, manifest, head, records, duplicate):
             if duplicate is not None:
                 return self._replay((duplicate,), command)
             before = head.snapshot
             if command.type == 'project.rename':
-                self._closed(db, command.projectId, before)
+                if source not in {'background', 'external'}:
+                    has_active = db.execute('SELECT 1 FROM sessions WHERE project_id=? AND expires>?',
+                                            (str(command.projectId), time.time())).fetchone()
+                    if has_active:
+                        if session is not None:
+                            self._lease(db, command.projectId, path, session)
+                        else:
+                            raise ProjectError('请先保存并关闭工程后再重命名。', 409)
             elif command.type == 'project.trash':
                 self._closed(db, command.projectId, before, '删除')
             elif source not in {'background', 'external'}:
                 # Only trusted server entrypoints select these sources. A
                 # completed job must be able to save after its window closes.
-                self._lease(db, command.projectId, path, session)
+                if db is not None:
+                    self._lease(db, command.projectId, path, session)
+                else:
+                    with self.local.lease_db_read() as lease_db:
+                        self._lease(lease_db, command.projectId, path, session)
             issue, changed, snapshot, placements = None, [], before, ()
             try:
                 validate_command(command, before)
@@ -131,7 +147,7 @@ class CommitPublication:
                         changed = object_changes(before, snapshot, command, derived_canvas=derived)
                 placements = _canvas_placements(command, snapshot)
                 if command.type == 'project.rename':
-                    self.local._conflict(self.root, snapshot.project.name, path)
+                    self._check_name_conflict(snapshot.project.name, self._scan(), exclude_project_id=command.projectId)
             except ContractError as error:
                 issue = error.issue
             except ValidationError as error:
@@ -147,17 +163,24 @@ class CommitPublication:
             elif changed:
                 snapshot = ProjectSnapshot.model_validate({**snapshot.model_dump(), 'eventCursor': before.eventCursor + 1})
             record = self._make_record(command, manifest.head, snapshot, changed, source, issue, placements=placements)
-            to_name = snapshot.project.name if command.type == 'project.rename' and changed else path.name
             intent = CommitIntent(
                 schemaVersion=2 if record.legacy_compatible_rejection else 1,
-                fromName=path.name, toName=to_name, beforeFingerprint=digest(before),
+                fromName=path.name, toName=path.name, beforeFingerprint=digest(before),
                 record=record, files=files if changed and issue is None else (),
                 deletes=deletes if changed and issue is None else ())
             if command.type in {'project.rename', 'project.trash'}:
-                return self._publish(intent, validated_history=True)
+                receipt = self._publish(intent, validated_history=True)
+                if command.type == 'project.rename' and changed:
+                    self.local.bump_project_fence(db, command.projectId, path)
+                return receipt
             # The current version and editor were checked while coordination
             # was held. The durable intent fences further work on this project.
-            self._write_intent(intent)
+            if db is None and source not in {'background', 'external'}:
+                with self.local.lease_db_write() as lease_db:
+                    self._lease(lease_db, command.projectId, path, session)
+                    self._write_intent(intent)
+            else:
+                self._write_intent(intent)
         return self._publish_intent(intent, validated_history=True)
 
     @staticmethod
@@ -195,6 +218,28 @@ class CommitPublication:
                 folder.mkdir(exist_ok=True)
                 lock = FileLock(child(folder, f'{key}.lock'), timeout=15)
                 self._publication_locks[key] = lock
+            return lock
+
+    def _tool_lock(self, project_id):
+        key = identifier(str(project_id))
+        with self._tool_locks_guard:
+            lock = self._tool_locks.get(key)
+            if lock is None:
+                folder = directory(child(self.state_dir, 'locks'))
+                folder.mkdir(exist_ok=True)
+                lock = FileLock(child(folder, f'tool-{key}.lock'), timeout=15)
+                self._tool_locks[key] = lock
+            return lock
+
+    def _conv_lock(self, project_id):
+        key = identifier(str(project_id))
+        with self._conv_locks_guard:
+            lock = self._conv_locks.get(key)
+            if lock is None:
+                folder = directory(child(self.state_dir, 'locks'))
+                folder.mkdir(exist_ok=True)
+                lock = FileLock(child(folder, f'conv-{key}.lock'), timeout=15)
+                self._conv_locks[key] = lock
             return lock
 
     def _temporary(self, intent):
@@ -258,8 +303,11 @@ class CommitPublication:
 
     def _finish(self, intent, *, validated_history=False):
         self.local._check_root()
-        path = self._location(intent)
         record = intent.record
+        if (not validated_history and record.command.type in {'project.create', 'project.rename'}
+                and record.receipt.status == 'applied'):
+            self._check_name_conflict(record.snapshot.project.name, self._scan(), exclude_project_id=record.command.projectId)
+        path = self._location(intent)
         manifest_path = child(path, 'project.json')
         if manifest_path.exists():
             manifest = self._manifest(path)
@@ -326,16 +374,52 @@ class CommitPublication:
             # by explicit upload cancellation without resubmitting the command.
             pass
 
+    def _recover_project(self, project_id):
+        key = identifier(str(project_id))
+        journal = self._journal(key)
+        warning = f'工程 {key} 的提交需要恢复，相关文件已保留。'
+        if not journal.exists():
+            with self._state_lock:
+                self._blocked.pop(key, None)
+                if warning in self._warnings:
+                    self._warnings.remove(warning)
+            return
+        try:
+            intent = CommitIntent.model_validate(read_json(child(self.intents, journal.name)))
+            if str(intent.record.command.projectId) != key:
+                raise ValueError('Journal filename differs from its project')
+            if intent.fromName != intent.toName or intent.record.command.type == 'project.rename':
+                with self.local.transaction():
+                    self._finish(intent)
+            else:
+                self._finish(intent)
+        except (OSError, ValueError, TypeError, KeyError, ProjectError):
+            with self._state_lock:
+                self._blocked[key] = True
+                if warning not in self._warnings:
+                    self._warnings.append(warning)
+            raise ProjectError('工程提交需要恢复；请检查磁盘及工程文件后重试。', 409, code='storage_unavailable') from None
+        with self._state_lock:
+            self._blocked.pop(key, None)
+            if warning in self._warnings:
+                self._warnings.remove(warning)
+
     def _recover(self):
-        self._blocked, self._warnings = {}, []
+        blocked, warnings = {}, []
         directory(self.intents)
         if not self.intents.exists():
+            with self._state_lock:
+                self._blocked, self._warnings = blocked, warnings
+            with self.local.lease_db_read() as db:
+                trashing_ids = self.local.trashing_project_fences(db)
+            for project_id in trashing_ids:
+                self._settle_stale_trashing_fence(project_id)
             return
         for file in sorted(self.intents.glob('*.json')):
             try:
                 project_id = identifier(file.stem)
             except ProjectError:
-                self._warnings.append('发现无法识别的提交日志，文件已保留。')
+                warnings.append('发现无法识别的提交日志，文件已保留。')
                 continue
             try:
                 # An active writer owns only its project. Never wait for it
@@ -350,5 +434,11 @@ class CommitPublication:
             except Timeout:
                 continue
             except (OSError, ValueError, TypeError, KeyError, ProjectError):
-                self._blocked[project_id] = True
-                self._warnings.append(f'工程 {project_id} 的提交需要恢复，相关文件已保留。')
+                blocked[project_id] = True
+                warnings.append(f'工程 {project_id} 的提交需要恢复，相关文件已保留。')
+        with self._state_lock:
+            self._blocked, self._warnings = blocked, warnings
+        with self.local.lease_db_read() as db:
+            trashing_ids = self.local.trashing_project_fences(db)
+        for project_id in trashing_ids:
+            self._settle_stale_trashing_fence(project_id)

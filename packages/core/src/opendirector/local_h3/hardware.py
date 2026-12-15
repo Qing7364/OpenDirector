@@ -1,14 +1,9 @@
 """Hardware probe and requirement checks for the local H3 runtime."""
 from __future__ import annotations
 
-import ctypes
-import os
-import shutil
-import subprocess
-import sys
-from dataclasses import dataclass
 from pathlib import Path
 
+from opendirector import local_hardware
 from opendirector.local_h3 import catalog
 
 MIN_VRAM_MB = 8 * 1024
@@ -18,58 +13,8 @@ RECOMMENDED_RAM_BYTES = 64 * 1024 ** 3
 MIN_DRIVER_MAJOR = 580
 
 
-@dataclass(frozen=True)
-class Gpu:
-    name: str
-    vram_mb: int
-    driver: str
-
-
-def _windows_ram() -> int:
-    class MemoryStatus(ctypes.Structure):
-        _fields_ = [('length', ctypes.c_ulong), ('memory_load', ctypes.c_ulong),
-                    ('total_phys', ctypes.c_ulonglong), ('avail_phys', ctypes.c_ulonglong),
-                    ('total_page_file', ctypes.c_ulonglong), ('avail_page_file', ctypes.c_ulonglong),
-                    ('total_virtual', ctypes.c_ulonglong), ('avail_virtual', ctypes.c_ulonglong),
-                    ('avail_extended_virtual', ctypes.c_ulonglong)]
-
-    status = MemoryStatus()
-    status.length = ctypes.sizeof(MemoryStatus)
-    if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
-        return int(status.total_phys)
-    return 0
-
-
-def total_ram_bytes() -> int:
-    return _windows_ram() if os.name == 'nt' else 0
-
-
-def gpu() -> Gpu | None:
-    try:
-        output = subprocess.run(
-            ['nvidia-smi', '--query-gpu=name,memory.total,driver_version', '--format=csv,noheader,nounits'],
-            capture_output=True, text=True, timeout=10)
-    except (OSError, subprocess.SubprocessError):
-        return None
-    lines = [line.strip() for line in output.stdout.splitlines() if line.strip()]
-    if not lines:
-        return None
-    parts = [part.strip() for part in lines[0].split(',')]
-    if len(parts) != 3:
-        return None
-    try:
-        vram = max(int(part.strip()) for line in lines for part in [line.split(',')[1]])
-    except (ValueError, IndexError):
-        return None
-    return Gpu(parts[0], vram, parts[2])
-
-
-def disk_free_bytes(root: Path) -> int:
-    probe = root if root.exists() else root.parent
-    try:
-        return shutil.disk_usage(probe).free
-    except OSError:
-        return 0
+def largest_gpu(devices: tuple[local_hardware.NvidiaGpu, ...]) -> local_hardware.NvidiaGpu | None:
+    return max(devices, key=lambda device: device.vram_mb, default=None)
 
 
 def _gb(value: int) -> str:
@@ -83,15 +28,32 @@ def _driver_major(version: str) -> int:
         return 0
 
 
-def checks(capabilities, root: Path) -> dict:
+def installation_space(root: Path, models: Path, total: int) -> tuple[int, int]:
+    """Return free and required bytes for the limiting volume."""
+    runtime_free = local_hardware.disk_free_bytes(root)
+    if local_hardware.existing_parent(root).stat().st_dev == local_hardware.existing_parent(models).stat().st_dev:
+        return runtime_free, total
+    return min(((runtime_free, catalog.EXTRA_BYTES),
+                (local_hardware.disk_free_bytes(models), total - catalog.EXTRA_BYTES)),
+               key=lambda pair: pair[0] - pair[1])
+
+
+def checks(capabilities: list[str] | tuple[str, ...] | None, root: Path,
+           models: Path | None = None) -> dict[str, object]:
     """Detected values plus pass/fail rows for the selected capabilities."""
-    detected_gpu = gpu()
-    ram = total_ram_bytes()
+    devices = local_hardware.nvidia_gpus()
+    detected_gpu = largest_gpu(devices or ())
+    host = local_hardware.host()
+    is_windows_x64 = catalog.supported_host(host.system, host.arch)
+    ram = host.memory_bytes or 0
     needed = catalog.install_bytes(capabilities)
-    free = disk_free_bytes(root)
+    try:
+        free, needed = installation_space(root, models or root, needed)
+    except OSError:
+        free = 0
     rows = [
-        {'id': 'os', 'ok': sys.platform == 'win32',
-         'detected': 'Windows x64' if sys.platform == 'win32' else sys.platform,
+        {'id': 'os', 'ok': is_windows_x64,
+         'detected': 'Windows x64' if is_windows_x64 else f'{host.system} {host.arch}',
          'required': 'Windows x64'},
         {'id': 'gpu', 'ok': detected_gpu is not None,
          'detected': detected_gpu.name if detected_gpu else '未检测到',
@@ -111,6 +73,7 @@ def checks(capabilities, root: Path) -> dict:
     ]
     return {
         'ok': all(row['ok'] for row in rows),
+        'gpuProbe': 'unknown' if devices is None else 'available' if devices else 'empty',
         'detected': {'gpu': detected_gpu.name if detected_gpu else None,
                      'vramMb': detected_gpu.vram_mb if detected_gpu else None,
                      'driver': detected_gpu.driver if detected_gpu else None,

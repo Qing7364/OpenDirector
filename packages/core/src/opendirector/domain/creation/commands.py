@@ -15,8 +15,8 @@ from .canvas import GroupAssembly, CanvasItem
 from .contract_messages import contract_error, contract_text, kebab
 from .editors import EditorDocument, TimelineDocument
 from .pipeline import PipelineCachePolicy, PipelineScope
-from opendirector.domain.rule_facts import PROMPT_MAX_LENGTH
-from .generation import GenerationSpec, Job, PromptPart, Reference
+from opendirector.domain.rule_facts import VIDEO_PROMPT_MAX_LENGTH
+from .generation import GenerationSpec, Job, VideoPromptPart, Reference
 
 
 class ProjectCreate(Contract):
@@ -118,7 +118,7 @@ PositionSpace = Literal['parent', 'canvas']
 
 class CanvasPlacement(Contract):
     positionSpace: PositionSpace | None = Field(default=None, exclude_if=lambda value: value is None,
-        description='Use parent-relative coordinates by default, or canvas for absolute coordinates.')
+        description='Use canvas for absolute coordinates or parent for group-relative coordinates. An explicit choice is required when creating a child item in a group.')
 
 
 class CanvasShow(CanvasPlacement):
@@ -268,6 +268,24 @@ class CanvasApplyEdit(Contract):
     editorId: UUID = Field(description='Editable document ID.')
 
 
+class GroupConfigureAssembly(Contract):
+    groupId: UUID = Field(description='Canvas group receiving the assembly configuration.')
+    assembly: GroupAssembly | None = Field(description='Saved assembly recipe, or null to remove it. Edits keep confirmed guide requirements and step identities.', examples=[{
+        'timelineItemId': '00000000-0000-0000-0000-000000000001',
+        'outputItemId': '00000000-0000-0000-0000-000000000002',
+        'clips': [{'itemId': '00000000-0000-0000-0000-000000000003', 'inFrame': 18, 'outFrame': 118,
+                   'reverse': True, 'frameLimit': 118}],
+    }])
+
+
+class GroupAssemble(Contract):
+    groupId: UUID = Field(description='Canvas group with a saved assembly recipe. Include the timeline node, its editor document, and any existing output node in expectedVersions.')
+    jobIds: tuple[UUID, ...] = Field(min_length=1, max_length=50, description='Completed jobs selected for this run.')
+
+    @model_validator(mode='after')
+    def unique_jobs(self):
+        unique(self.jobIds, 'workflow job IDs')
+        return self
 class PipelineStart(Contract):
     scope: PipelineScope = Field(description='Target canvas scope to compile and execute.')
     cachePolicy: PipelineCachePolicy = Field(default='reuse', description='Cache reuse strategy for unchanged nodes.')
@@ -363,8 +381,8 @@ class NodeVersionApply(Contract):
 
 class SpecPromptWrite(Contract):
     specId: UUID = Field(description='Generation configuration ID.')
-    prompt: str = Field(max_length=PROMPT_MAX_LENGTH, description='Generation prompt text.')
-    promptContent: tuple[PromptPart, ...] | None = Field(default=None, description='Structured prompt text and reference tokens.')
+    prompt: str = Field(max_length=VIDEO_PROMPT_MAX_LENGTH, description='Generation prompt text.')
+    promptContent: tuple[VideoPromptPart, ...] | None = Field(default=None, description='Structured prompt text and reference tokens.')
 
 
 class NodeVersionExport(Contract):
@@ -393,6 +411,8 @@ class GenerationSubmit(Contract):
     originItemId: UUID | None = Field(default=None,
         description='When set, include its current canvas_item revision in expectedVersions.',
         json_schema_extra={'x-version-object-type': 'canvas_item'})
+    sourceDraftJobId: UUID | None = Field(default=None, exclude_if=lambda value: value is None,
+        description='Finalize a successful RunningHub 480P job of this spec within 14 days. Uses the original inputs and returns a 1080P candidate.')
     previousJobId: UUID | None = Field(default=None, description='Previous generation attempt ID.')
     adoptionPolicy: Literal['if_current', 'candidate_only'] = Field(default='if_current', description='Policy for adopting the completed result.')
     batchId: UUID | None = Field(default=None, description='Generation batch ID.')
@@ -480,6 +500,8 @@ class CommandBase(Contract):
                 required.append(('canvas_item', payload.outputId))
         elif self.type in {'canvas.update', 'canvas.hide', 'canvas.materialize', 'canvas.applyEdit', 'canvas.configure', 'canvas.attachEditor', 'canvas.detachEditor', 'canvas.applyVersion'}:
             required = [('canvas_item', payload.itemId)]
+        elif self.type in {'group.configureAssembly', 'group.assemble'}:
+            required = [('canvas_item', payload.groupId)]
         elif self.type == 'canvas.exportVersion':
             required = [('canvas_item', payload.itemId), ('asset', payload.asset.assetId)]
         elif self.type == 'canvas.move':
@@ -551,6 +573,8 @@ _COMMANDS = (
     ('CanvasPublishMediaCommand', 'canvas.publishMedia', CanvasPublishMedia, 'Publish edited media outputs with their editor snapshot.'),
     ('TimelineCreateCommand', 'timeline.create', TimelineCreate, 'Create an editable timeline and its visible canvas node in one command.'),
     ('TimelinePublishRenderCommand', 'timeline.publishRender', TimelinePublishRender, 'Publish a rendered timeline result.'),
+    ('GroupConfigureAssemblyCommand', 'group.configureAssembly', GroupConfigureAssembly, 'Save a canvas assembly plan for adopted segments and their timeline.'),
+    ('GroupAssembleCommand', 'group.assemble', GroupAssemble, 'Assemble and publish the completed jobs from a canvas group.'),
     ('PipelineStartCommand', 'pipeline.start', PipelineStart, 'Compile and start a durable concurrent Pipeline execution in the background.'),
     ('PipelinePauseCommand', 'pipeline.pause', PipelineControl, 'Pause an active Pipeline execution after its in-flight steps finish.'),
     ('PipelineResumeCommand', 'pipeline.resume', PipelineControl, 'Resume a paused Pipeline execution.'),
@@ -639,11 +663,12 @@ def command_fingerprint(command: Command, *, order_rule: Literal['legacy', 'posi
 
 from opendirector.domain.timeline_errors import TimelineIssueCode
 
-IssueCode = Literal[TimelineIssueCode, 'invalid_input', 'revision_conflict', 'version_required', 'role_restricted', 'canvas_run_layout_group', 'canvas_run_layout_conflict', 'canvas_run_layout_extent', 'canvas_run_layout_shared_object', 'missing_object', 'reference_invalid', 'result_not_adoptable', 'image_quality_unsupported',
-                    'impact_scope_exceeded',
-                    'keyframe_unsupported', 'keyframe_mode', 'keyframe_kind', 'keyframe_count', 'keyframe_needs_reference', 'keyframe_time', 'keyframe_image',
+IssueCode = Literal[TimelineIssueCode, 'invalid_input', 'canvas_position_space_required', 'revision_conflict', 'version_required', 'role_restricted', 'canvas_run_layout_group', 'canvas_run_layout_conflict', 'canvas_run_layout_extent', 'canvas_run_layout_shared_object', 'missing_object', 'reference_invalid', 'result_not_adoptable', 'image_quality_unsupported',
+                    'impact_scope_exceeded', 'h3_timeline_guides_source_limit', 'keyframe_unsupported', 'keyframe_mode', 'keyframe_kind', 'keyframe_count', 'keyframe_needs_reference', 'keyframe_time', 'keyframe_image',
                     'bigmodel_video_model', 'bigmodel_video_output', 'bigmodel_video_image',
                     'bigmodel_video_frames', 'bigmodel_video_prompt', 'bigmodel_video_cancel',
+                    'runninghub_model', 'runninghub_prompt', 'runninghub_aspect', 'runninghub_output', 'runninghub_frames',
+                    'runninghub_cancel', 'runninghub_draft', 'runninghub_expired', 'runninghub_account',
                     'kling_model', 'kling_mode', 'kling_image', 'kling_frames', 'kling_prompt', 'kling_aspect', 'kling_output', 'kling_cancel',
                     'higgsfield_model', 'higgsfield_key', 'higgsfield_output', 'higgsfield_parameters', 'higgsfield_mode',
                     'higgsfield_image', 'higgsfield_format', 'higgsfield_media_size', 'higgsfield_duration',
@@ -657,6 +682,7 @@ IssueCode = Literal[TimelineIssueCode, 'invalid_input', 'revision_conflict', 've
                     'audio_reference_video', 'audio_dubbing_video', 'audio_dubbing_source', 'audio_separation_video',
                     'audio_subtitle_scope', 'audio_subtitle_asset', 'audio_subtitle_transport',
                     'audio_subtitle_encoding', 'audio_subtitle_format', 'audio_subtitle_order', 'audio_subtitle_range',
+                    'audio_subtitle_source', 'audio_video_source',
                     'audio_voice_scope', 'audio_output_video_scope',
                     'seed_audio_storage', 'seed_audio_storage_rejected', 'seed_audio_storage_timeout',
                     'seed_audio_storage_unreachable',

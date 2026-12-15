@@ -32,11 +32,11 @@ opendirector --project PROJECT_UUID video create   --model MODEL_CONFIG_UUID   -
 
 ### 画布坐标与分组 / Canvas coordinates and groups
 
-`canvas.show` 和 `canvas.createGeneration` 接受 `positionSpace: "canvas"`，`canvas.move` 可在每个 `items` 条目中指定它。服务端会减去所有祖先分组的偏移。省略该字段或传 `"parent"` 时，继续使用组内坐标。顶层节点的两种坐标相同。在 `creation batch` 中，使用画布坐标的子节点应排在其父组之后。例如父组在 `(1600, 620)`，子节点用 `"canvas"` 提交 `(1650, 700)`，保存的组内坐标为 `(50, 80)`。
+`canvas.show` 和 `canvas.createGeneration` 接受 `positionSpace: "canvas"`，`canvas.move` 可在每个 `items` 条目中指定它。服务端会减去所有祖先分组的偏移。传 `"parent"` 时使用组内坐标。新建分组子节点必须显式指定坐标空间。顶层节点的两种坐标相同。在 `creation batch` 中，使用画布坐标的子节点应排在其父组之后。例如父组在 `(1600, 620)`，子节点用 `"canvas"` 提交 `(1650, 700)`，保存的组内坐标为 `(50, 80)`。
 
 换组时，用 `canvas.update` 同时提交 `parentId` 和 `preserveCanvasPosition: true`。传 `parentId: null` 可移到顶层。如果需要同时移动节点，则提交 `parentId`、`position` 和所需的 `positionSpace`。显式放置操作的回执通过 `canvasPlacements` 返回父组、保存坐标和最终画布坐标。启用 Run 或 Pipeline 自动布局时，最终位置仍由自动布局决定。
 
-Set `positionSpace: "canvas"` on `canvas.show` or `canvas.createGeneration`, or on individual `items` entries in `canvas.move`. The server subtracts the offsets of every ancestor group. Omit the field or pass `"parent"` to use parent-relative coordinates. Both spaces match at the canvas root. In `creation batch`, place a group before any child that uses canvas coordinates. For example, canvas position `(1650, 700)` inside a group at `(1600, 620)` is stored as `(50, 80)`.
+Set `positionSpace: "canvas"` on `canvas.show` or `canvas.createGeneration`, or on individual `items` entries in `canvas.move`. The server subtracts the offsets of every ancestor group. Pass `"parent"` to use parent-relative coordinates. Creating a new child item in a group requires an explicit coordinate space. Both spaces match at the canvas root. In `creation batch`, place a group before any child that uses canvas coordinates. For example, canvas position `(1650, 700)` inside a group at `(1600, 620)` is stored as `(50, 80)`.
 
 To reparent a node in place, send `parentId` and `preserveCanvasPosition: true` in the same `canvas.update`. Use `parentId: null` to move it to the root. To reparent and move the node together, send `parentId`, `position` and the desired `positionSpace`. Explicit placement receipts report the parent, stored position and final canvas position in `canvasPlacements`. Run or Pipeline auto-layout still controls final positions where enabled.
 
@@ -140,6 +140,10 @@ The report includes `projectVersion`, `eventCursor`, spec revisions, `baselineJo
 `projectVersion` 和 `eventCursor` 仅标识工程快照。模型配置与能力观测独立读取，不与工程组成同一时点的原子快照；它们在查询期间变化时，比较依据可能变化而工程版本不变。报告不预留执行输入，正式提交生成仍会重新解析并校验实际输入。
 
 `projectVersion` and `eventCursor` identify only the project snapshot. Model configuration and capability observations are read independently, without an atomic snapshot across all three. Changes during the query can affect the comparison without changing the project version. The report does not reserve execution inputs; generation submission still resolves and validates its actual inputs.
+
+本地模型的比较包含执行时记录的引擎和配方。FastH3 原生分段会比较 `h3Segment.guideReferenceId` 和有序的 `sourceFrames`。若导帧引用已停用或模型配方无法确认，报告会给出 `unresolved` 和 `unknown`。即使输入相同，未识别的适配器参数也会让复用结论保持 `unknown`。
+
+The comparison includes the local engine and recipe recorded at acceptance. Native FastH3 segments include `h3Segment.guideReferenceId` and the order of `sourceFrames`. An inactive guide or an unresolved recipe yields `unresolved` inputs and `unknown` reuse. Unrecognized adapter settings can also leave reuse `unknown` when the inputs match.
 
 时间线实际使用的历史结果和未采用候选也会列入使用点。`association` 表示素材或来源的关联依据，不表示采用状态；复用判断仍以 `currentResultId` 对应的成功 Job 为基线。列出候选素材使用点不会采用该候选，也不会新增生成依赖。
 
@@ -264,6 +268,28 @@ Use **Expand editor** for a viewport-filling source/preview window. Both views e
 
 通过「展开编辑」打开铺满应用视口的源码／预览窗口。两个界面编辑同一节点，切换视图和返回画布时保留源码选区、光标及滚动位置。「完成」、关闭和 Escape 与行内编辑一致，结束当前编辑界面但不丢弃草稿；撤销可还原完成的编辑。保存失败时保留本地草稿以便修正、重试。链接使用与助手回复相同的确认卡片。
 
+### Screenplay view / 剧本视图
+
+Select a text card and open the assistant. **Adapt to script** adds the saved node reference and a request to the chat draft. Edit the request before sending. The bundled `screenplay` skill is included when available and supported, unless a skill is already selected. The request asks the Agent to publish a new version of the same node. **Review script** asks for feedback in chat and is the only script action on a locked node. If the referenced text has changed, confirm the update to use the latest saved version or cancel to keep the draft as it is. Check the actual result after the run. No media generation is requested.
+
+The same Markdown works when written by hand or via CLI. Use a numbered heading such as `## Scene 1 INT. STATION – NIGHT`, then `Cast: Lan, Jo`, `△ Lan unfolds the ticket.` and `Jo (quietly): Are you leaving?` on separate lines. In **Expand editor → Script**, choose a character to filter scenes and highlight their lines. Choose that character again to clear the filter. **Edit scene** selects its source. **Add scene** appends an editable template. Dialogue time estimates use 3.5 Chinese characters or 2.5 English words per second. They exclude pauses and action.
+
+选中有正文的文本卡片，打开 AI 助手，点击「改成剧本」。助手会把已保存的节点引用和改写要求放进草稿，你可以补充时长、风格和必须保留的台词，再发送。运行环境支持且已发现内置 `screenplay` 技能时，草稿会带上该技能，已有技能选择会保留。改写要求 Agent 将新版本写回同一节点。「审稿」要求在对话里给建议，锁定的节点仅提供此操作。如果引用的正文已修改，确认更新即可使用最新保存的版本，取消则保留原草稿。这些任务都只处理文字，实际结果以运行回执和画布为准。
+
+也可以手写或通过 CLI 写入同样的 Markdown。每行写一项，例如
+
+```markdown
+# 末班车
+## 场1 夜 内 候车厅
+出场：林夏、陈舟
+△ 林夏摊开车票。
+陈舟（轻声）：你要走了吗？
+```
+
+「展开编辑」会自动识别带编号的中英文场头，切换界面语言不会改动正文。进入「剧本」后，点角色筛选场次并高亮其对白，再点一次取消筛选。「编辑本场」会选中对应源码，「添加一场」会在末尾追加可编辑模板。对白时长按每秒 3.5 个汉字或 2.5 个英文单词估算，不含停顿和动作。
+
+### Text commands / 文本命令
+
 ```bash
 opendirector --project PROJECT_UUID canvas text --help
 opendirector --project PROJECT_UUID --operation-id OPERATION_UUID canvas text create \
@@ -287,6 +313,11 @@ Updates and resizes require the `canvas_item` revision returned by `show`. Recei
 
 `canvas text show` 在两种 CLI 传输方式下都通过有界 HTTP 流读取 `/api/creation/projects/{projectId}/assets/{assetId}/content`，保留 UTF-8 BOM 和 CRLF。上限为 `MAX_CREATION_TEXT_BYTES`（1,048,576 字节）；共用 Agent `read` 工具仍保留原有的 64 KiB 预算。API 地址来自 `--url` 或 `OPENDIRECTOR_API_URL`，应用启动器会将该环境变量传给 Agent Shell。
 
+## Pipeline 分组组装 / Assemble a Pipeline group
+
+使用 `group configure-assembly --file assembly.json` 保存分组、目标时间线、成片节点和各段保留区间，再用 `pipeline start` 启动分组。Pipeline 复用输入未变化的片段，组装已采用的结果，并保留时间线的原声音轨。使用回执的 `pipelineExecutionId` 调用 `query pipeline.execution.get --object-id EXECUTION_ID`，重开项目后可继续查看执行记录。
+
+Use `group configure-assembly --file assembly.json` to save the group, target timeline, output node, and kept frame ranges. Start the group with `pipeline start`. The Pipeline reuses segments with unchanged inputs, assembles adopted outputs, and preserves the timeline soundtrack. Read the durable execution with `query pipeline.execution.get --object-id EXECUTION_ID` and the `pipelineExecutionId` from the start receipt.
 ## 在 Agent 命令中使用聊天引用
 
 在 Agent 会话中，`project show` 按消息中的顺序返回 `turnReferences`。选择画布节点时，每项记录节点 ID 和提交时选中的 `AssetRef`。直接上传到聊天的文件只携带 `AssetRef`。创建生成节点时，可重复传入 `--turn-reference` 来固定引用版本。视频裁切需要画布视频节点，会发布一个新节点并在编辑快照中保存来源和裁切时间。
@@ -312,6 +343,22 @@ opendirector --project PROJECT_UUID asset download --id ASSET_UUID --revision 1 
 ### Download original assets
 
 Use `project show` to get the asset ID and revision. `asset download` copies the original bytes of that revision to a new file. This read requires no editing lease or asset registration. In Agent Shell the active project is already selected, and the output path must stay inside the current execution directory.
+
+## Speech transcription / 语音转录
+
+Use `audio transcribe` with one registered audio or video asset. `--model` selects a speech recognition configuration; if omitted, OpenDirector prefers a ready model and skips stopped deployments. An explicit selection never falls back to another model. Qwen3-ASR-0.6B saves a text transcript. MOSS-Transcribe-Diarize also saves timestamped speaker segments as JSON. The task ID is the stable operation ID: query it, cancel it, or explicitly publish successful outputs to the canvas. Agents use `audio_transcribe` and `transcription_task` with the same project scope and validation.
+
+用 `audio transcribe` 转录一段已登记的音频或视频。`--model` 指定语音识别模型配置；省略时优先使用就绪模型，跳过已停止的部署。明确指定的模型不可用时不会自动换模。Qwen3-ASR-0.6B 仅保存转录文本。MOSS-Transcribe-Diarize 还会保存包含时间戳和说话人分段的 JSON。固定的操作 ID 同时是任务 ID，可用来查询、取消，或明确发布成功结果到画布。Agent 使用 `audio_transcribe` 和 `transcription_task`，遵守相同的工程范围和校验规则。
+
+```sh
+opendirector audio transcribe --asset-id ASSET_ID --operation-id TASK_ID --model ASR_MODEL_CONFIG_ID
+opendirector audio transcription-task TASK_ID
+opendirector audio transcription-task TASK_ID --action publish
+```
+
+The audio generation picker excludes speech recognition models. A missing optional capability declaration stays `unknown` and does not disable the configured transcription adapter; a running process alone does not prove a successful transcription.
+
+音频生成选择器不列出语音识别模型。服务未提供可选能力声明时保持 `unknown`，不会因此禁用已配置的转录适配器；进程运行也不代表转录任务已成功。
 
 ## Video compression / 视频压缩
 

@@ -255,6 +255,10 @@ python -m pytest tests -q -ra -m nightly
 
 Initial classification: deterministic CLI discovery is ready; native-runtime subprocess/gateway integration is merge; opt-in installed DeepSeek/JiuwenSwarm engine and media acceptance is nightly, retaining existing environment skips. The dedicated bundled OpenCode regression against a local mock model remains unchanged regardless of marks. Unmarked cases stay in the transitional ready subset and the flake watchlist is unchanged; these initial modules do not establish completed suite-wide classification.
 
+三维白模测试在 `ready` 层保留每种容器和帧率的代表组合、两种时间戳抖动场景及人物帧超限拒绝。其余组合、另外两种抖动场景和内存峰值测试标记为 `nightly`。当前 PR 仍执行全部 CPU 用例。
+
+Video blockout keeps each container and frame rate represented in `ready`, along with two timestamp jitter cases and rejection above the person-frame limit. The other combinations, two more jitter cases, and the peak memory test carry the `nightly` mark. PRs still run the full CPU suite.
+
 ## 输入数量与助手参数 / Input counts and assistant parameters
 
 火山 Seedance 的生成能力查询应使用配置前缀下的 `/contents/generations/tasks`，包含文生视频和图生视频；未检查网关时状态保持 unknown，不能显示为适配器未匹配，也不能宣称真实生成已通过。运行 `python -m pytest tests/test_ark_availability.py tests/test_creation_parameters.py -k 'ark or seedance' -q`，核对 JSON 参数名、首帧用途、路由前缀及实际任务提交。该生成路径不代表独立视频工具已具备 Ark 适配器。
@@ -279,8 +283,25 @@ The image browser workflow covers pinned, followed and mixed references. With an
 
 Release checks use the real Bundled, OpenCode, Codex, Claude Code, JiuwenSwarm and DeepSeek Harness CLIs with local model fixtures. They verify that decodable pixels from the still and FFmpeg frame reach the model in order. The Bundled check also verifies that a text-only model receives no pixels. CI installs pinned external CLI versions and fails if a required CLI is unavailable. Pi and Antigravity stay out of this gate: they need provider credentials or an account sign-in that release CI does not provision.
 
+在 `python-native` 中，只有推送到 `main` 时才写入两份 Harness 缓存。PR 分别恢复 Node CLI 和 JiuwenSwarm 虚拟环境。任一缓存未命中、入口不可执行或文件校验失败时，CI 只重装对应工具。连续校验失败时，请删除对应的 Actions 缓存，让下次主分支推送重建。可在两个 Restore 步骤中查看下载耗时，在 Install 步骤中查看校验或安装耗时。
+
+Only pushes to `main` populate the two Harness caches in `python-native`. PRs restore the Node CLIs and the JiuwenSwarm virtual environment independently. A miss, a missing executable or a failed checksum rebuilds the affected tools. For repeated checksum failures, delete the affected Actions cache so the next main push can repopulate it. The Restore steps show download times. The Install step logs verification or installation times.
+
+升级 CLI 时，在 `scripts/ci/native-harness` 更新相应清单，再运行对应命令生成锁文件。
+
+To upgrade a CLI, edit its manifest in `scripts/ci/native-harness` and run the matching lock command there.
+
 ```bash
-OPENDIRECTOR_HARNESS_CI=1 python -m pytest tests/test_agent_visual_gate.py::test_harness_native_visual_input
+npm install --package-lock-only --ignore-scripts --registry=https://registry.npmjs.org
+uv pip compile requirements.in --python-version 3.12 --python-platform x86_64-manylinux_2_35 --no-annotate --no-header -o requirements.lock
+```
+
+在仓库根目录运行本地模型夹具回归，确保各 CLI 已在 `PATH` 中。
+
+Run the local model fixture regression from the repository root with the CLIs on `PATH`.
+
+```bash
+OPENDIRECTOR_HARNESS_CI=1 python -m pytest tests/python/agent/test_agent_visual_gate.py::test_harness_native_visual_input
 ```
 
 真实模型验收单独执行，使用隔离工程和合成素材。所选运行时的安装、认证或视觉能力不可用时，验收失败。
@@ -288,12 +309,27 @@ OPENDIRECTOR_HARNESS_CI=1 python -m pytest tests/test_agent_visual_gate.py::test
 Run the live model acceptance separately. It uses temporary projects and synthetic media and fails if a requested runtime's installation, authentication or visual input is unavailable.
 
 ```bash
-OPENDIRECTOR_VISUAL_GATE=all python -m pytest tests/test_agent_visual_gate.py -k live_runtime_visual_input
+OPENDIRECTOR_VISUAL_GATE=all python -m pytest tests/python/agent/test_agent_visual_gate.py -k live_runtime_visual_input
 ```
 
 可将 `all` 换成逗号分隔的运行时 ID。Bundled 从环境读取 `OPENDIRECTOR_VISUAL_GATE_URL`、`OPENDIRECTOR_VISUAL_GATE_MODEL` 和可选的 `OPENDIRECTOR_VISUAL_GATE_KEY`。其他运行时使用已配置的原生账户和模型，可用 `OPENDIRECTOR_VISUAL_GATE_<RUNTIME>_MODEL` 指定模型。JiuwenSwarm 的视觉模型可在原生 `model_client_config` 中声明 `supports_vision: true`。
 
 Replace `all` with comma-separated runtime IDs to select a subset. Bundled reads `OPENDIRECTOR_VISUAL_GATE_URL`, `OPENDIRECTOR_VISUAL_GATE_MODEL` and the optional `OPENDIRECTOR_VISUAL_GATE_KEY` from the environment. Other runtimes use their configured native accounts and models, with `OPENDIRECTOR_VISUAL_GATE_<RUNTIME>_MODEL` available as an override. JiuwenSwarm vision models can declare `supports_vision: true` in the native `model_client_config`.
+
+<a id="metal-linux-coverage"></a>
+## Metal 与 Linux 模型覆盖 / Metal and Linux model coverage
+
+默认在同一 PR 内交付新增的 Metal 模型及其 Linux CUDA 实现。按模型 ID、媒体类型、操作和参考音频能力检查单向包含关系。Linux 可以独有模型，配方 ID、权重布局、显存策略和启动参数可以不同。仅在 Linux 显示不可用的 Metal 卡片不算支持。
+
+Ship new Metal models and their Linux CUDA implementations in the same PR by default. Compare model IDs, media kinds, operations and reference audio in one direction. Linux can have additional models and different recipe IDs, storage layouts, memory strategies and launch arguments. A disabled Metal listing on Linux does not count.
+
+```sh
+python -m pytest -q tests/python/providers/test_local_models.py tests/python/providers/test_local_hardware.py
+```
+
+补充与操作对应的请求和输出测试。两端分别记录实际启动、就绪、一次真实请求、可解码媒体或转录结果、停止与重启。记录输入、模型版本和硬件。没有对应硬件时标明验证缺口，模拟启动不能替代真实推理。
+
+Add request and output tests for the operation. On each platform record startup, readiness, a real request, decodable media or transcription, stop and restart. Include the input, model revision and hardware. Disclose unavailable hardware. A mocked launch only checks command construction.
 
 ## 按风险选择验证
 
@@ -308,14 +344,11 @@ Replace `all` with comma-separated runtime IDs to select a subset. Bundled reads
 | 编辑器与时间线 | 结构往返、素材保护、重开续编、真实文件播放及导出 |
 | UI 与 Agent 接入 | 相同意图的业务结果一致，交错编辑和草稿保留 |
 | 交互与同步 | 真实拖动、缩放、焦点、锁定、重复事件和断线恢复 |
+| 桌面壳与原生能力 | 渲染进程权限清单、安装包冒烟中带用户激活的剪贴板写入与读取拒绝、全屏请求；浏览器默认授权不能代表桌面壳行为 |
 | 性能 | 固定素材和手势下比较帧延迟、长任务、内存或 CPU 数据 |
 | 文档 | 链接、命令与文件路径正确，依赖文件随仓库交付 |
 
 ## 隔离浏览器验证
-
-Release 浏览器门禁把原来串行的核心脚本分成 `isolated-a` 和 `isolated-b`，按历史耗时切分。两组各自启动后端和 Vite，并保持组内原有顺序；语音和助手组保持独立。任何一组失败都会使 Release 门禁失败。不指定 `--shard` 的 `npm run test:browser` 仍按原有顺序跑完核心脚本。
-
-The Release browser gate splits its formerly serial core scripts into `isolated-a` and `isolated-b` based on historical timings. Each starts its own backend and Vite server, and retains the original order within the shard. Voice and assistant keep their separate jobs. Any shard failure fails the Release gate. Without `--shard`, `npm run test:browser` still runs all core scripts in the original order.
 
 [`tests/browser/creation_server.py`](../../tests/browser/creation_server.py) 提供临时项目和模型替身，支持 [`scripts/verify_creation_browser.mjs`](../../scripts/verify_creation_browser.mjs) 等浏览器检查。测试必须使用隔离服务，不指向用户工程或真实付费模型。
 
@@ -357,6 +390,18 @@ History preview regression ([#393](https://github.com/ThinkFlowLab/OpenDirector/
 脚本需要可导入的 Playwright 模块和 Chromium。按脚本约定通过 `PLAYWRIGHT_MODULE`、`CHROMIUM_PATH` 指定本机安装；它们不是所有环境中默认可用的项目依赖。以上环境变量语法适用于 POSIX shell，其他终端使用对应设置方式。测试使用的工程入口和前置条件以脚本为准。
 
 每个浏览器脚本都用 `browser.newPage({ locale: "en-US" | "zh-CN" })` 固定页面语言：界面在没有保存偏好时跟随浏览器语言，不固定就会在英文 CI 环境里等中文文案。`npm run check:browser-locale` 检查这条约定，CI 在启动浏览器任务前执行。`npm run test:browser` 按固定顺序运行整套浏览器清单，单个脚本失败也会继续执行其余脚本，最后集中报告失败项。
+
+Release checks 将隔离浏览器用例分为 3 片，每片启动独立的 API、项目存储和 Vite。Nightly 的普通 extended 用例分为 4 片，助手和 HTTP 生成替身分别运行。Release 的语音和助手检查共用一次依赖安装，两项检查各自启动服务。用 `npm run test:browser -- --shard 2/3` 复现指定分片，加 `--list` 只查看分片清单。Nightly 可额外指定 `--lane extended`、`--lane extendedFixture`、`--lane extendedHttpFixture` 或 `--lane production`，使用对应的服务。
+
+Release checks runs the isolated browser workflows in three shards, each with its own API, project storage and Vite. Nightly divides the regular extended lane into four shards and runs the assistant and HTTP generation fixtures in separate jobs. The Release voice and assistant checks share dependency installation and start their own services. Use `npm run test:browser -- --shard 2/3` to reproduce a shard, or add `--list` to print its workflows. For Nightly, specify `--lane extended`, `--lane extendedFixture`, `--lane extendedHttpFixture` or `--lane production` and use the matching services.
+
+每个用例按清单中的零基位置 `p` 分到第 `(p mod n) + 1` 片。对固定的正整数分片数 `n`，余数唯一且落在 `[0, n-1]`，因此完整分片集合中每个位置恰好运行一次。比较性能时记录同一清单的串行墙钟时间和最慢分片时间，另计安装、服务启动及排队时间。
+
+A workflow at zero-based position `p` belongs to shard `(p mod n) + 1`. For any fixed positive shard count `n`, the remainder is unique and lies in `[0, n-1]`, so a complete set of shards runs each position exactly once. Compare serial wall time with the slowest shard for the same list, and measure dependency installation, service startup and queue time separately.
+
+Ubuntu 浏览器任务使用固定版本的 Linux x64 FFmpeg 和 FFprobe 预编译归档。下载后按固定的 SHA-256 校验，只解压所需的两个程序，再检查 `libx264`。统计浏览器阶段墙钟时间和 runner 累计用时，并分开记录媒体工具下载和实际测试耗时。
+
+Ubuntu browser jobs install FFmpeg and FFprobe from a pinned Linux x64 archive. The installer checks the SHA-256 digest, extracts the two tools, and verifies `libx264`. Compare the browser phase wall time and summed runner time, recording media setup and test execution separately.
 
 页面语言也可以用 `addInitScript` 写入 `opendirector.locale.v1` 偏好：应用优先使用已保存的偏好，语言同样确定，`check:browser-locale` 认可这种写法。
 

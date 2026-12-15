@@ -15,6 +15,8 @@ from pathlib import Path
 
 import httpx
 
+from opendirector import local_hardware
+from opendirector.local_h3 import hardware
 from opendirector.local_h3.errors import LocalH3Error
 from opendirector.local_h3.installer import Installer, Layout
 
@@ -168,45 +170,18 @@ def _guard_child(process: subprocess.Popen):
         return None
 
 
-def _total_ram_bytes() -> int:
-    if os.name != 'nt':
-        return 0
-    import ctypes
-
-    class MemoryStatus(ctypes.Structure):
-        _fields_ = [('length', ctypes.c_ulong), ('memory_load', ctypes.c_ulong),
-                    ('total_phys', ctypes.c_ulonglong), ('avail_phys', ctypes.c_ulonglong),
-                    ('total_page_file', ctypes.c_ulonglong), ('avail_page_file', ctypes.c_ulonglong),
-                    ('total_virtual', ctypes.c_ulonglong), ('avail_virtual', ctypes.c_ulonglong),
-                    ('avail_extended_virtual', ctypes.c_ulonglong)]
-
-    status = MemoryStatus()
-    status.length = ctypes.sizeof(MemoryStatus)
-    if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
-        return 0
-    return int(status.total_phys)
-
-
 def low_memory_args() -> list[str]:
     """Pinned memory and async offload need more RAM than a 32 GB laptop has."""
-    if _total_ram_bytes() and _total_ram_bytes() < 48 * 1024 ** 3:
+    ram = local_hardware.host().memory_bytes
+    if ram and ram < 48 * 1024 ** 3:
         return ['--cache-none', '--disable-async-offload', '--disable-pinned-memory']
     return []
 
 
-def _total_vram_mb() -> int:
-    try:
-        output = subprocess.run(['nvidia-smi', '--query-gpu=memory.total', '--format=csv,noheader,nounits'],
-                                capture_output=True, text=True, timeout=10)
-        return max(int(line.strip()) for line in output.stdout.splitlines() if line.strip().isdigit())
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return 0
-
-
 def low_vram_args() -> list[str]:
     """Dynamic VRAM streaming crashed on an 8 GB RTX 5060; use estimate loading there."""
-    vram = _total_vram_mb()
-    return ['--disable-dynamic-vram'] if vram and vram < 10 * 1024 else []
+    device = hardware.largest_gpu(local_hardware.nvidia_gpus() or ())
+    return ['--disable-dynamic-vram'] if device and device.vram_mb < 10 * 1024 else []
 
 
 @dataclass
@@ -219,11 +194,12 @@ class Running:
 
 class Supervisor:
     def __init__(self, installer: Installer, *, vram_headroom_gb: float = 0.8, fast_disk: bool = True,
-                 port: int | None = None):
+                 port: int | None = None, extra_args_env: str = "OPENDIRECTOR_LOCAL_H3_ARGS"):
         self.installer = installer
         self.layout: Layout = installer.layout
         self.vram_headroom_gb = vram_headroom_gb
         self.fast_disk = fast_disk
+        self.extra_args_env = extra_args_env
         self.port = port or int(os.environ.get('OPENDIRECTOR_LOCAL_H3_PORT') or 18188)
         self._process: subprocess.Popen | None = None
         self._job = None
@@ -291,7 +267,10 @@ class Supervisor:
         except (httpx.HTTPError, ValueError):
             return False
 
-    def start(self, *, timeout: float = 240.0) -> Running:
+    def start(self, *, timeout: float = 240.0, cuda_uuid: str | None = None,
+              vram_args: tuple[str, ...] | None = None) -> Running:
+        if not self.installer.platform_ok:
+            raise LocalH3Error('local_h3_platform')
         if not self.installer.status().installed:
             raise LocalH3Error('local_h3_not_installed')
         current = self.running()
@@ -327,12 +306,14 @@ class Supervisor:
         if self.fast_disk:
             args.append('--fast-disk')
         args.extend(low_memory_args())
-        args.extend(low_vram_args())
-        args.extend(os.environ.get('OPENDIRECTOR_LOCAL_H3_ARGS', '').split())
+        args.extend(low_vram_args() if vram_args is None else vram_args)
+        args.extend(os.environ.get(self.extra_args_env, '').split())
         environment = {key: value for key, value in os.environ.items()
                        if key not in {'PYTHONHOME', 'PYTHONPATH', 'VIRTUAL_ENV'}}
         environment.update({'PYTHONUNBUFFERED': '1', 'PYTHONIOENCODING': 'utf-8',
                             'OPENDIRECTOR_H3_TOKEN': token})
+        if cuda_uuid:
+            environment['CUDA_VISIBLE_DEVICES'] = cuda_uuid
         log = self.log_path.open('ab')
         self._process = subprocess.Popen(args, cwd=str(self.layout.source), env=environment,
                                          stdout=log, stderr=subprocess.STDOUT,
@@ -354,18 +335,26 @@ class Supervisor:
         raise LocalH3Error('local_h3_timeout', seconds=int(timeout))
 
     def stop(self, *, timeout: float = 30.0) -> bool:
-        current = self.running()
-        if current is None:
-            return False
-        pid = current.pid or _pid_on_port(current.port)
-        if not pid:
-            return False
-        _terminate(pid)
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            if not self.healthy(current.port, timeout=0.5):
-                break
-            time.sleep(0.5)
+        process = self._process
+        if process is not None and process.poll() is None:
+            _terminate(process.pid)
+            try:
+                process.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                raise LocalH3Error('local_model_busy') from None
+        else:
+            current = self.running()
+            if current is None:
+                return False
+            pid = current.pid or _pid_on_port(current.port)
+            if not pid:
+                raise LocalH3Error('local_model_busy')
+            _terminate(pid)
+            deadline = time.monotonic() + timeout
+            while self.healthy(current.port, timeout=0.5):
+                if time.monotonic() >= deadline:
+                    raise LocalH3Error('local_model_busy')
+                time.sleep(0.5)
         self.layout.runtime_state.unlink(missing_ok=True)
         self._process = None
         return True
@@ -377,7 +366,7 @@ class Supervisor:
         if not pending:
             return 0
         stopped = 1 if self.stop() else 0
-        for pid in self._root_pids():
+        for pid in self.runtime_pids() or ():
             if pid == os.getpid():
                 continue
             _terminate(pid)
@@ -386,24 +375,33 @@ class Supervisor:
         self._process = None
         return stopped
 
-    def _root_pids(self) -> list[int]:
+    def require_stopped(self) -> None:
+        if self._process is not None and self._process.poll() is None:
+            raise LocalH3Error('local_model_busy')
+        pids = self.runtime_pids()
+        if pids is None or self.running() is not None or any(pid != os.getpid() for pid in pids):
+            raise LocalH3Error('local_model_busy')
+
+    def runtime_pids(self) -> list[int] | None:
         """Process ids whose command line points at this root's ComfyUI entry."""
         if os.name != 'nt':
             output = _command_output(['pgrep', '-f', f'{self.layout.root}.*main.py'], timeout=10)
             return [int(value) for value in output.split() if value.isdigit()]
-        script = ("$root = $env:OPENDIRECTOR_H3_ROOT; "
+        script = ("$ErrorActionPreference = 'Stop'; $root = $env:OPENDIRECTOR_H3_ROOT; $ids = @("
                   "Get-CimInstance Win32_Process -Filter \"Name='python.exe'\" | "
                   "Where-Object { $_.CommandLine -and "
                   "$_.CommandLine.IndexOf($root, [System.StringComparison]::OrdinalIgnoreCase) -ge 0 -and "
                   "$_.CommandLine -like '*main.py*' } | "
-                  "Select-Object -ExpandProperty ProcessId | ConvertTo-Json -Compress")
+                  "Select-Object -ExpandProperty ProcessId); ConvertTo-Json -InputObject $ids -Compress")
         output = _command_output(['powershell', '-NoProfile', '-Command', script], timeout=20,
                                  env={**os.environ, 'OPENDIRECTOR_H3_ROOT': str(self.layout.root)})
         try:
-            value = json.loads(output.strip() or '[]')
-            return [int(value)] if isinstance(value, int) else [int(item) for item in value]
-        except (ValueError, TypeError):
-            return []
+            pids = json.loads(output)
+        except json.JSONDecodeError:
+            return None
+        if not isinstance(pids, list) or not all(type(pid) is int and pid > 0 for pid in pids):
+            return None
+        return pids
 
     def _watch_exit(self, process: subprocess.Popen) -> None:
         def watch() -> None:

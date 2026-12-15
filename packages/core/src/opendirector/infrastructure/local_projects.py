@@ -1,16 +1,68 @@
 """Local catalog lock and edit leases; project facts live in creation commits."""
 
 from contextlib import contextmanager
+from functools import partial
 import json
 import os
 from pathlib import Path
 import sqlite3
 import sys
 import tempfile
+import threading
 import time
 
 from filelock import FileLock
 from opendirector.domain.projects import ProjectError, identifier
+
+class _DatabaseCoordinator:
+    def __init__(self):
+        self.lock = threading.RLock()
+        self.local = threading.local()
+
+
+_DB_COORDINATORS_GUARD = threading.Lock()
+_DB_COORDINATORS: dict[str, _DatabaseCoordinator] = {}
+
+
+def _db_coordinator_for(path: Path) -> _DatabaseCoordinator:
+    key = os.path.abspath(path)
+    with _DB_COORDINATORS_GUARD:
+        coordinator = _DB_COORDINATORS.get(key)
+        if coordinator is None:
+            coordinator = _DatabaseCoordinator()
+            _DB_COORDINATORS[key] = coordinator
+        return coordinator
+
+
+def is_transient_sqlite_error(error: sqlite3.Error) -> bool:
+    if not isinstance(error, sqlite3.OperationalError):
+        return False
+    code = getattr(error, "sqlite_errorcode", None)
+    if isinstance(code, int) and (code & 0xFF) in {5, 6, 10}:
+        return True
+    message = str(error).lower()
+    return any(token in message for token in ("locked", "busy", "disk i/o error"))
+
+
+SQLITE_WAIT_TIMEOUT_SECONDS = 2.0
+
+
+def _retry_sqlite(operation, *, timeout: float = SQLITE_WAIT_TIMEOUT_SECONDS, db: sqlite3.Connection | None = None):
+    deadline = time.monotonic() + timeout
+    delay = 0.01
+    while True:
+        remaining = deadline - time.monotonic()
+        if db is not None:
+            wait_ms = max(1, min(250, int(max(remaining, 0.001) * 1000)))
+            db.execute(f"PRAGMA busy_timeout = {wait_ms}")
+        try:
+            return operation()
+        except sqlite3.Error as error:
+            remaining = deadline - time.monotonic()
+            if not is_transient_sqlite_error(error) or remaining <= 0:
+                raise
+            time.sleep(min(delay, remaining))
+            delay = min(delay * 2, 0.05)
 
 def child(directory: Path, name: str) -> Path:
     # The name often comes from a request, so the join is checked in three steps:
@@ -65,7 +117,8 @@ def _replace_json(temporary: str, path: Path) -> None:
             time.sleep(min(0.01, remaining))
 
 
-def write_json(path: Path, value) -> None:
+@contextmanager
+def staged_json(path: Path, value):
     if Path(_json_path(path)).is_symlink():
         raise ProjectError("不能覆盖符号链接项目文件。", 409)
     fd, temporary = tempfile.mkstemp(prefix=".opendirector-", suffix=".tmp", dir=_json_path(path.parent))
@@ -74,10 +127,15 @@ def write_json(path: Path, value) -> None:
             json.dump(value, stream, ensure_ascii=False, indent=2)
             stream.flush()
             os.fsync(stream.fileno())
-        _replace_json(temporary, path)
+        yield partial(_replace_json, temporary, path)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
+
+
+def write_json(path: Path, value) -> None:
+    with staged_json(path, value) as publish:
+        publish()
 
 
 class LocalProjects:
@@ -94,30 +152,112 @@ class LocalProjects:
         self.state_dir.mkdir(parents=True, exist_ok=True)
         self.lock = FileLock(self.state_dir / "catalog.lock", timeout=15)
         self.database = self.state_dir / "catalog.sqlite3"
+        self._db_coordinator = _db_coordinator_for(self.database)
+        self._db_write_lock = self._db_coordinator.lock
         with self.transaction() as db:
-            db.executescript("""
+            db.execute("""
                 CREATE TABLE IF NOT EXISTS sessions (
                     id TEXT PRIMARY KEY, project_id TEXT NOT NULL, expires REAL NOT NULL,
                     path TEXT NOT NULL DEFAULT ''
-                );
-                CREATE INDEX IF NOT EXISTS sessions_project ON sessions(project_id);
+                )
             """)
+            db.execute("CREATE INDEX IF NOT EXISTS sessions_project ON sessions(project_id)")
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS project_fences (
+                    project_id TEXT PRIMARY KEY,
+                    fence INTEGER NOT NULL DEFAULT 0,
+                    path TEXT NOT NULL DEFAULT '',
+                    state TEXT NOT NULL DEFAULT 'active'
+                )
+            """)
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(project_fences)").fetchall()}
+            if "state" not in columns:
+                db.execute("ALTER TABLE project_fences ADD COLUMN state TEXT NOT NULL DEFAULT 'active'")
             db.execute("DELETE FROM sessions WHERE expires<=?", (time.time(),))
 
+    def _connect_db(self, *, readonly: bool = False, timeout: float = SQLITE_WAIT_TIMEOUT_SECONDS) -> sqlite3.Connection:
+        step_timeout = max(0.01, min(timeout, 0.25))
+        step_ms = max(1, int(step_timeout * 1000))
+
+        def open_connection():
+            db = sqlite3.connect(self.database, timeout=step_timeout, isolation_level=None)
+            try:
+                db.row_factory = sqlite3.Row
+                db.execute(f"PRAGMA busy_timeout = {step_ms}")
+                if readonly:
+                    db.execute("PRAGMA query_only = ON")
+                return db
+            except BaseException:
+                db.close()
+                raise
+
+        return _retry_sqlite(open_connection, timeout=timeout)
+
+    @contextmanager
+    def lease_db_read(self, *, timeout: float = SQLITE_WAIT_TIMEOUT_SECONDS):
+        db = self._connect_db(readonly=True, timeout=timeout)
+        try:
+            yield db
+        finally:
+            db.close()
+
+    @contextmanager
+    def lease_db_write(self, *, timeout: float = SQLITE_WAIT_TIMEOUT_SECONDS):
+        coordinator = self._db_coordinator
+        deadline = time.monotonic() + timeout
+        if not coordinator.lock.acquire(timeout=timeout):
+            raise sqlite3.OperationalError("database is locked")
+        try:
+            existing = getattr(coordinator.local, "conn", None)
+            if existing is not None:
+                depth = getattr(coordinator.local, "depth", 1)
+                savepoint = f"od_sp_{depth}"
+                coordinator.local.depth = depth + 1
+                existing.execute(f"SAVEPOINT {savepoint}")
+                try:
+                    yield existing
+                    existing.execute(f"RELEASE SAVEPOINT {savepoint}")
+                except BaseException:
+                    try:
+                        existing.execute(f"ROLLBACK TO SAVEPOINT {savepoint}")
+                        existing.execute(f"RELEASE SAVEPOINT {savepoint}")
+                    except sqlite3.Error:
+                        pass
+                    raise
+                finally:
+                    coordinator.local.depth = depth
+                return
+
+            remaining = max(0.01, deadline - time.monotonic())
+            db = self._connect_db(readonly=False, timeout=remaining)
+            try:
+                remaining = max(0.01, deadline - time.monotonic())
+                _retry_sqlite(lambda: db.execute("BEGIN IMMEDIATE"), timeout=remaining, db=db)
+                coordinator.local.conn = db
+                coordinator.local.depth = 1
+                yield db
+                if db.in_transaction:
+                    remaining = max(0.01, deadline - time.monotonic())
+                    _retry_sqlite(lambda: db.execute("COMMIT"), timeout=remaining, db=db)
+            except BaseException:
+                if db.in_transaction:
+                    try:
+                        db.execute("ROLLBACK")
+                    except sqlite3.Error:
+                        pass
+                raise
+            finally:
+                coordinator.local.conn = None
+                coordinator.local.depth = 0
+                db.close()
+        finally:
+            coordinator.lock.release()
 
     @contextmanager
     def transaction(self):
         with self.lock:
-            db = sqlite3.connect(self.database, timeout=15)
-            db.row_factory = sqlite3.Row
-            try:
+            with self.lease_db_write() as db:
                 yield db
-                db.commit()
-            except BaseException:
-                db.rollback()
-                raise
-            finally:
-                db.close()
 
 
     def _check_root(self):
@@ -189,5 +329,31 @@ class LocalProjects:
         self.release(self.agent_session_key(session))
 
     def release(self, session: str):
-        with self.transaction() as db:
+        with self.lease_db_write() as db:
             db.execute("DELETE FROM sessions WHERE id=?", (session,))
+
+    def project_fence(self, db: sqlite3.Connection, project_id) -> int:
+        return self.project_fence_state(db, project_id)[0]
+
+    def project_fence_state(self, db: sqlite3.Connection, project_id) -> tuple[int, str]:
+        row = db.execute("SELECT fence, state FROM project_fences WHERE project_id=?", (str(project_id),)).fetchone()
+        if row is None:
+            return 0, "active"
+        return int(row["fence"]), str(row["state"] or "active")
+
+    def bump_project_fence(self, db: sqlite3.Connection, project_id, path: str | Path = "", *, state: str = "active") -> int:
+        key = str(project_id)
+        db.execute(
+            "INSERT INTO project_fences(project_id, fence, path, state) VALUES (?, 1, ?, ?) "
+            "ON CONFLICT(project_id) DO UPDATE SET fence = project_fences.fence + 1, path = excluded.path, state = excluded.state",
+            (key, str(path), state),
+        )
+        row = db.execute("SELECT fence FROM project_fences WHERE project_id=?", (key,)).fetchone()
+        return int(row["fence"]) if row else 1
+
+    def remove_project_fence(self, db: sqlite3.Connection, project_id) -> None:
+        db.execute("DELETE FROM project_fences WHERE project_id=?", (str(project_id),))
+
+    def trashing_project_fences(self, db: sqlite3.Connection) -> tuple[str, ...]:
+        rows = db.execute("SELECT project_id FROM project_fences WHERE state='trashing'").fetchall()
+        return tuple(str(row["project_id"]) for row in rows)
