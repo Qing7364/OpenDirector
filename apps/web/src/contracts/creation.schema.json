@@ -6959,7 +6959,7 @@
             "title": "Currentinputfingerprint"
           },
           "inputState": {
-            "description": "Current effective inputs compared with the adopted job.",
+            "description": "Current effective inputs compared with the adopted job. Equivalent plain-text prompt representations can compare equal while their snapshot fingerprints differ.",
             "enum": [
               "equal",
               "changed",
@@ -28997,7 +28997,7 @@
             "title": "Currentinputfingerprint"
           },
           "inputState": {
-            "description": "Current effective inputs compared with the adopted job.",
+            "description": "Current effective inputs compared with the adopted job. Equivalent plain-text prompt representations can compare equal while their snapshot fingerprints differ.",
             "enum": [
               "equal",
               "changed",

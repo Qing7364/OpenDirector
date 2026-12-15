@@ -13,6 +13,7 @@ from opendirector import local_hardware
 from opendirector.domain.providers.local_models import (
     ModelCatalog, ModelRecipe, ProgressEvent, RuntimeSpec, WeightSpec, load_catalog, local_error,
 )
+from opendirector.local_download_sources import ORIGINS
 from opendirector.infrastructure.local_inference import GIB, LocalInferenceBackend, Progress, _atomic_json
 
 CUDA_PROJECT = Path(__file__).parents[1] / 'domain' / 'local-cuda-runtime'
@@ -29,6 +30,7 @@ IMAGES = {
 
 def build_cuda_recipe(source: ModelRecipe) -> ModelRecipe:
     recipe = source.copy()
+    recipe.pop('metalDeploy', None)
     recipe.update(backend='cuda', setup='cuda', requirement='Linux x86_64 · NVIDIA CUDA · 24 GiB')
     if source['id'] == 'breeze-tts-2':
         recipe['startupTimeoutSeconds'] = BREEZE_COLD_START_SECONDS
@@ -74,9 +76,7 @@ class CudaInferenceBackend(LocalInferenceBackend):
 
     def __init__(self, repository: Path) -> None:
         super().__init__(repository)
-        self.runtime = self.root / 'runtimes' / 'cuda'
         self.sampling_config = self.runtime / 'sampling-4.yaml'
-        self.python = self.runtime / 'bin/python'
         devices = local_hardware.visible_gpus(local_hardware.nvidia_gpus() or ())
         self.gpu = max(devices, key=lambda gpu: gpu.vram_mb, default=None)
 
@@ -113,10 +113,10 @@ class CudaInferenceBackend(LocalInferenceBackend):
         env = {key: os.environ[key] for key in ('PATH', 'HOME', 'LANG', 'LD_LIBRARY_PATH', 'TMPDIR')
                if key in os.environ}
         for key in ('HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY', 'SSL_CERT_FILE', 'REQUESTS_CA_BUNDLE',
-                    'HF_ENDPOINT', 'HF_HUB_DISABLE_IMPLICIT_TOKEN'):
+                    'HF_ENDPOINT', 'HF_HUB_DISABLE_IMPLICIT_TOKEN', 'HF_HUB_OFFLINE'):
             if key in os.environ:
                 env[key] = os.environ[key]
-        if env.get('HF_ENDPOINT', 'https://huggingface.co').rstrip('/') != 'https://huggingface.co':
+        if env.get('HF_ENDPOINT', ORIGINS['huggingface']).rstrip('/') != ORIGINS['huggingface']:
             env['HF_HUB_DISABLE_IMPLICIT_TOKEN'] = '1'
         env.update(PATH=f"{self.runtime}/bin:{os.defpath}:{env.get('PATH', '')}",
                    HF_HOME=str(self.hf_home), HF_HUB_CACHE=str(self.cache),

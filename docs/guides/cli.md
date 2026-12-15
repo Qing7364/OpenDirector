@@ -71,7 +71,13 @@ Pass `--operation-id UUID` before a write subcommand for idempotent retries. Rep
 
 读取类查询 `job.get`、`object.get`、`canvas.status`、`job.status` 与 `receipt.get` 不占用本轮执行锁，因此等待任务或查询回执不会阻塞同轮其他工具调用。`job.status` 是 `job wait` 使用的批量查询：一次快照读取回答整组任务，并按需等待终态。
 
-普通终端写入申请独立编辑租约，完成后释放。浏览器窗口打开工程后会一直保留编辑权，关闭标签页也不会释放，此时 CLI 写入会返回占用错误，并提示可改用 `--take-over`。在子命令前加 `--take-over` 会把编辑权从该窗口移到本次命令：原窗口立即转为预览，未完成的保存会被拒绝，之后可用“在此编辑”收回。Agent 使用 `--take-over` 前须先征得用户同意。本次命令持有的编辑权与普通 CLI 写入一样为 60 秒且不自动续期，进程被强行终止也不会长期占用；单条命令（例如上传大文件）超过 60 秒时，写入可能因会话过期被拒，原窗口此时已转为预览，需要重新执行或在窗口中收回。使用 `--session UUID` 时，接管的编辑权留在该会话、命令结束后不释放，仍在 60 秒后过期，除非该会话自行续期。
+普通 CLI 写入申请独立的 60 秒租约，可与正在编辑同一工程的浏览器协作。命令结束时默认释放租约。使用 `--session UUID` 可保留该命令行会话，租约到期后需重新打开。若明确指定本工程正在编辑的浏览器会话，命令沿用该会话，退出时不会关闭它。文件锁、节点锁和版本检查仍然生效。画布顶栏会提示外部工具或 AI 助手的修改，撤销或重做前可查看操作来源。互不影响的画布改动会自动合并。同一节点发生冲突时，其他改动可先保存，请逐个选择要保留的版本。删除与编辑相遇时，先核对所选操作是删除还是保留节点。确认期间选项暂时锁定，刷新失败后可以修改选择并重试。并发移动导致分组循环或缺少父分组时，画布保留本地草稿。请调整分组，或先导出副本再重新加载。
+
+如需独占浏览器编辑权，在子命令前加 `--take-over`。原窗口转为预览，未完成的保存可能被拒绝，可通过“在此编辑”收回。Agent 接管前须征得用户同意。接管租约同样是 60 秒，长时间操作可能需要重新执行。
+
+CLI writes use an independent 60-second lease alongside an editing browser. Commands normally release the lease on exit. Use `--session UUID` to keep a CLI session until expiry. Supplying the active browser session ID for this project reuses its editing session and leaves it open on exit. Locks and version checks still apply. The canvas identifies external and assistant changes in the toolbar and undo or redo labels. Independent changes merge automatically and can save while you resolve conflicts. For each conflict, choose a version and check whether that choice keeps or deletes the node. Choices are locked during confirmation. If the refresh fails, you can change your selection and retry. If concurrent moves create a cycle or leave a group without its parent, the canvas keeps your local draft. Adjust the grouping or export a copy before reloading.
+
+Use `--take-over` before a subcommand only when you need the browser's editing rights. The former editor enters preview and pending saves may fail. Use **Edit here** to reclaim editing. Agents need the user's agreement before takeover. The takeover lease also expires after 60 seconds, so longer operations may require a retry.
 
 Agent 的 Shell 通过 PATH 使用同一个 `opendirector`。宿主提供受令牌保护的本轮连接、工程范围、编辑会话和执行目录，文件登记限制在本轮执行目录。每次调用产生业务活动及回执，供聊天与轨迹页展示。
 
@@ -128,6 +134,10 @@ opendirector --project PROJECT_UUID query generation.impact --file impact-query.
 例如 A→B→C 与独立 D：只改 B 提示词时，B 为 `stale`，C 为 `pending_upstream`，D 仍为 `reusable`。生成 B2 候选尚未采用不会改变 C 的当前输入；采用 B2 后，跟随 B 的 C 变为 `stale`。C 固定引用 B1 则不跟随 B2。`inputState` 独立说明本次输入是否相同，`relation` 表示相对请求根的关系；独立节点仍会检查自己的输入和文件。
 
 For A→B→C and independent D, editing only B's prompt makes B `stale`, C `pending_upstream` and D `reusable`. A B2 candidate does not change C's current inputs until adopted; after adoption, C following B becomes `stale`. C pinned to B1 remains unchanged. `inputState` separately describes current input equality, while `relation` describes reachability from the requested roots. Independent nodes still have their own inputs and files checked.
+
+如果在采用 B2 前把 B 的纯文本提示词逐字恢复，其他输入未变且文件可用，B 和 C 会重新显示 `reusable`。画布可能把原文保存为多个文本块，使 `currentInputFingerprint` 与 `baselineInputFingerprint` 不同。请用 `inputState` 判断有效输入是否一致。空白、结构化引用的位置和身份，以及会改变模型请求的引用标签或预设分隔符仍参与比较。
+
+Restore B's exact plain text before adopting B2 and both B and C return to `reusable` if the other inputs match and the files remain available. Saving the text as canvas blocks can leave `currentInputFingerprint` and `baselineInputFingerprint` different. Use `inputState` to compare effective inputs. Whitespace, structured reference positions and identities, and any reference labels or preset separators that affect the model request still matter.
 
 `pending_upstream` 与上游不确定性都会沿当前跟随依赖传播到更远下游。例如 A→B→C→D 中只改 A，B/C/D 的输入仍相同，但均为 `pending_upstream`；报告中的 `upstreamSpecIds` 和原因只列各节点的直接依据。固定引用和素材覆盖会截断相应的生成依赖。时间线的 `source` 关联则记录仍然存在的来源节点连接，即使该生成节点当前使用素材覆盖；它不表示跟随生成配置，也不允许自动替换片段。
 

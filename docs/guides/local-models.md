@@ -12,11 +12,19 @@ Select a model name marked ↗ in the library or its full repository ID under **
 
 Cards and list rows use the publisher avatar bundled with the app. If no avatar is available, the media icon remains visible. Search for `MiniMaxAI/MiniMax-H3` to find MiniMax H3 Lite. The setup dialog links to MiniMax’s official model page. The Lite installer still downloads the quantized Comfy-Org files from ModelScope.
 
-**Deployments** lists installed and in-progress setups. Start, stop or restart an idle model, or copy its log path. Removing a managed Apple Silicon deployment keeps its weights. **Engines** shows platform requirements and models.
+**Deployments** lists installed and in-progress setups. Start, stop or restart an idle model, or open **Logs**. Removing a managed Apple Silicon deployment keeps its weights. **Engines** shows platform requirements and models.
 
 **Weights** lists cached catalog revisions and their dependencies. Open a snapshot folder entry to copy its path. Select a linked deployment to manage it. Remove all linked deployments before deleting a revision. Check other applications that use the same cache first. Shared files can reduce the space reclaimed.
 
 On Windows x64, open **MiniMax H3 Lite** to select video modes, review the hardware check, and accept the license before downloading. The service can run before a workflow loads the weights. See [Local H3](../development/local-h3-runtime.md).
+
+## Deployment and service logs
+
+Open **Installation details** during setup or **Logs** in **Deployments**. After the service starts, open **Service logs**. Scroll up to pause automatic scrolling. Select **Jump to latest** to resume.
+
+Select the search icon to find text or the copy icon to copy the visible log. Select **Expand** to review earlier attempts, filter by stage or severity, or download the log. If setup fails, **Technical details** opens automatically. Review the suggested fix before retrying. A shared runtime file may include errors from other models.
+
+The latest 30 attempts per recipe have stage boundaries. Older unindexed files are available separately. Each stage shows recent output up to 64 KiB, 800 lines and 4096 characters per line. Copy and download use the filtered view. **Copy diagnostics** includes the device, engine, attempt and last 80 unfiltered displayed lines. Review the content before sharing, even after automatic credential masking.
 
 ## Linux GPU setup
 
@@ -146,9 +154,7 @@ settings apply only to MOSS-Transcribe-Diarize.
 
 ### YuE2-3B music generation (experimental)
 
-On Apple Silicon, choose **Settings → Model connections → Local models → Audio → YuE2-3B**. This experimental recipe uses a trusted, preinstalled Python 3.12 environment. In the local inference directory (default `~/.opendirector/.opendirector/local-inference`), prepare `runtimes/yue2-3b/bin/python` with YuE2-capable vLLM-Omni and vLLM-Metal installed. Copy the Metal `yue2_mps.yaml` to `runtimes/yue2-3b/deploy.yaml`.
-
-Cache `m-a-p/YuE2-3B` and `m-a-p/YuE2-Vae` in the Hugging Face Hub cache using the pinned revisions and required files in the [recipe](../../packages/core/src/opendirector/domain/local-model-recipes.json). Refresh Local models to enable setup. Stopping or removing the deployment preserves the prepared files.
+On Apple Silicon, choose **Settings → Model connections → Local models → Audio → YuE2-3B** and select **Download and start**. OpenDirector uses the shared Metal environment and downloads the pinned model and decoder if missing from the cache. Stopping or removing a deployment keeps the weights.
 
 ## Compatibility and diagnostics
 
@@ -216,6 +222,63 @@ Omni runtime inside the desktop installer. A release that claims issue #706's
 bundled-runtime acceptance also needs packaged-runtime delivery and clean-device
 inference evidence.
 
+## Local model download sources
+
+Create `download-sources.toml` in the local inference directory above and restart
+OpenDirector. All local model installers share it, including Windows H3 and MOSS.
+The example opts into a third-party Hugging Face endpoint and replaces the PyPI
+mirror list. Only add sources you trust with your IP and requested package or model
+paths. Some models execute repository code. A matching revision alone cannot
+authenticate a mirror's files.
+
+```toml
+[policy]
+mode = "auto"
+probe_timeout_ms = 3000
+cooldown_seconds = 600
+
+[sources.huggingface]
+mirrors = ["https://hf-mirror.com"]
+
+[sources.pypi]
+mirrors = ["https://pypi.tuna.tsinghua.edu.cn/packages/"]
+```
+
+- `auto` ranks responsive mirrors and the original by sample response time.
+  `prefer-mirrors` tries mirrors first. `custom` only adds your own lists to the originals.
+  `official-only` disables TOML mirrors. Invalid TOML settings use the original sources.
+- A nonempty process `HF_ENDPOINT` always gets the first attempt, even in
+  `official-only`. No alternative is probed before that attempt. On transfer failure,
+  remaining configured sources compete under the selected policy. Unset the variable
+  to give TOML full control. Hub workers disable implicit login on nonofficial endpoints.
+  An explicit endpoint is a preference, not an outbound network restriction.
+- Each list replaces one built-in list. Use up to eight HTTPS URLs without credentials,
+  queries or fragments. Official addresses are fixed in the bundled TOML. Probe timeout
+  accepts 100–15000 ms and cooldown accepts 0–86400 seconds. Each request tries each
+  selected endpoint at most once after client retries. See `source-health.json` for
+  mirror cooldowns and previous frozen package routes.
+
+| Source key | Mirror format |
+| --- | --- |
+| `pypi` | Package file prefix ending in `/packages/`. Defaults to Tsinghua, USTC and Alibaba Cloud |
+| `torch-mac` | PyTorch nightly CPU wheel prefix. Defaults to Alibaba Cloud |
+| `github` | Prefix replacing the GitHub host for hashed wheels and archives |
+| `python` | uv managed CPython release download prefix for CUDA |
+| `huggingface` | Hub API and resolve endpoint for snapshots, dependencies, adapters and Windows MOSS |
+| `modelscope` | ModelScope base URL for H3 files |
+| `comfyui` | Full Git clone URL. Defaults to GitCode and Gitee |
+| `pip`, `torch-cu130` | Windows pip simple index and CUDA wheel index respectively |
+
+Other lists start empty. Frozen sync tries the offline cache first. If uv reports
+a failed URL in `logs/runtime.log`, only the failing family switches. A cache miss
+identifying a locked file selects that file as the probe. Otherwise a universal wheel
+is preferred. After all ranked choices fail, up to two unconfirmed mirrors may still
+serve the requested locked file. uv checks the
+locked hashes. Hub snapshot probes check revision metadata and sample a file.
+A CDN redirect can still reach an upstream host. Windows downloads check size and
+SHA-256, and Git checkout uses the pinned commit. These settings do not change
+desktop update links or remote generation services.
+
 ## Development and configuration
 
 `packages/core/src/opendirector/domain/local-model-recipes.json` owns the single
@@ -225,10 +288,7 @@ submits recipe IDs; it cannot submit shell commands or arbitrary launch argument
 the existing `.opendirector/models.json` stores consumer connections. Never
 persist a PID or a port as proof of readiness.
 
-`OPENDIRECTOR_LOCAL_MODELS_ROOT` overrides the managed directory. For development
-only, `OPENDIRECTOR_OMNI_PYTHON` can point at an already prepared inference Python.
-Its core package versions must match the shared runtime manifest; the application
-does not install into or change this external environment.
+Use `OPENDIRECTOR_LOCAL_MODELS_ROOT` to override the managed directory. All vLLM-Omni models on a platform share one versioned environment. Upgrades use a separate directory and preserve the previous version and cached weights. If dependencies are missing, stop the models using that environment and start again to repair it.
 
 The application ships uv 0.11.16. Deployment uses `uv sync --frozen` with the
 packaged `domain/local-omni-runtime/pyproject.toml` and `uv.lock`; users do not

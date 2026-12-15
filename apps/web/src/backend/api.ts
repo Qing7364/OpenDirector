@@ -5,6 +5,30 @@ import type { Locale } from "../i18n/types.ts";
 import { tNow } from "../i18n/messages.ts";
 
 const SESSION_KEY = "opendirector.session.v1";
+const CLIENT_PARTITION_KEY = "opendirector.clientPartition.v1";
+
+function localStore(): Storage | null {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function resolveClientPartitionId(): string {
+  const store = localStore();
+  try {
+    const existing = store?.getItem(CLIENT_PARTITION_KEY);
+    if (existing && /^[a-f0-9-]{36}$/i.test(existing)) return existing;
+    const created = crypto.randomUUID();
+    store?.setItem(CLIENT_PARTITION_KEY, created);
+    return created;
+  } catch {
+    return crypto.randomUUID();
+  }
+}
+
+export const clientPartitionId = resolveClientPartitionId();
 
 function tabStorage(): Storage | null {
   try {
@@ -63,6 +87,8 @@ export class ApiError extends Error {
 export const headers: Record<string, string> = {
   "X-OpenDirector-Request": "1",
   "X-OpenDirector-Session": sessionId,
+  "X-OpenDirector-Client-Partition": clientPartitionId,
+  "X-OpenDirector-Page": crypto.randomUUID(),
   "Accept-Language": detectLocale(),
 };
 
@@ -98,12 +124,13 @@ export function setLeaseRecovery(recover: LeaseRecovery | undefined) {
 const PROJECT_PATH = /^\/creation\/projects\/([^/?]+)\//;
 
 // Leave connection capacity for opening projects and accepting commands.
-const backgroundReads = new PriorityLimiter(2);
+export const backgroundReads = new PriorityLimiter(3);
+const metadataReads = new PriorityLimiter(2);
 export function backgroundRead<T>(task: () => Promise<T>, signal?: AbortSignal) {
-  return backgroundReads.run(task, { signal });
+  return metadataReads.run(() => backgroundReads.run(task, { signal }), { signal });
 }
 
-const BACKGROUND_PROJECT_READ = /^\/creation\/projects\/[^/]+\/(?:assistant(?:\/[^?]*)?|reference-catalog(?!\?nodeId=)|reference-evidence|canvas-texts|history|version-counts)(?:\?|$)/;
+const BACKGROUND_PROJECT_READ = /^\/creation\/projects\/[^/]+\/(?:assistant\/(?!conversations(?:\/[^/?]+)?(?:\?|$))[^?]*|reference-catalog(?!\?nodeId=)|reference-evidence|canvas-texts|history|version-counts)(?:\?|$)/;
 
 export function request<T>(path: string, options: RequestInit = {}, leaseRenewed = false): Promise<T> {
   const run = () => requestNow<T>(path, options, leaseRenewed);

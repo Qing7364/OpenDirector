@@ -62,7 +62,7 @@ class GenerationImpactItem(Contract):
     baselineJobId: UUID | None = Field(default=None, description='Successful job owning the adopted result.')
     baselineInputFingerprint: Digest | None = Field(default=None, description='Verified adopted job input fingerprint.')
     currentInputFingerprint: Digest | None = Field(default=None, description='Reconstructed inputs from the project snapshot and independently read model rules/capability observations; not an atomic project-and-model snapshot or an execution reservation.')
-    inputState: Literal['equal', 'changed', 'unresolved', 'no_baseline'] = Field(description='Current effective inputs compared with the adopted job.')
+    inputState: Literal['equal', 'changed', 'unresolved', 'no_baseline'] = Field(description='Current effective inputs compared with the adopted job. Equivalent plain-text prompt representations can compare equal while their snapshot fingerprints differ.')
     reuseState: Literal['reusable', 'stale', 'pending_upstream', 'unavailable', 'unknown', 'no_result'] = Field(description='Result reuse evidence, independent of creative approval and remote cache availability. Pending and uncertain upstream evidence propagates through current follow dependencies; upstreamSpecIds and reasons retain direct evidence only.')
     relation: Literal['root', 'downstream', 'independent'] = Field(description='Relationship to requested roots, not an invalidation decision.')
     upstreamSpecIds: tuple[UUID, ...] = Field(default=(), description='Direct current generation dependencies only; no enumeration of all paths.')

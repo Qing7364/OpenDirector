@@ -18,6 +18,12 @@ If Finder can't open the DMG, download it again and compare its SHA-256 with the
 
 If macOS says the **app** is damaged, reports malware, or says the app will damage your computer, stop and report the alert.
 
+## Install the Desktop terminal command
+
+Open **Manage terminal command** from the OpenDirector app menu on macOS or Linux, or the workbench’s **More** menu on macOS or Windows. Choose **Install**, then open a new terminal and run `opendirector --help`.
+
+The guide shows the Desktop command location, the executable found on PATH, and the launcher's target. If the command directory is missing from PATH or another installation comes first, follow the instructions in the guide. Check the launcher target. Choose **Repair** to update the entry or **Remove** to delete it. Desktop can recognize previous installation paths on macOS and Windows only. If it cannot identify the entry, the guide offers only **Close**.
+
 ## Upgrade from an earlier Desktop release
 
 Desktop, the terminal command installed from Desktop, and pip installations share `~/.opendirector/` by default. Projects are in `~/.opendirector/projects/`.

@@ -498,3 +498,23 @@ The same FFmpeg 9.0.2 attempt also failed two native H3 upload cases on both the
 A fifth failure in that first run was the macOS storage fixture. The runtime filesystem had 3,774,095,360 bytes free and the test requires over 6 GiB. A dedicated temporary 6,400 MiB RAM volume provided the runtime directory. The test mounted its own separate 2 GiB APFS weight volume and all five local-model storage cases passed. The initial media shard also exposed a missing sibling `ffprobe` next to the temporary FFmpeg executable. Providing FFprobe 8.1 there restored the 1080p inspection test. These checks use the original test assertions and CI selections.
 
 Only the storage module needs the separate runtime volume. Running the entire core shard on the temporary HFS+ volume also affected file-change and permission checks, so that experimental run was interrupted and excluded from the results. The local rerun uses the same core file list in four batches, with the CI, creation and remaining provider-related batches on the host APFS filesystem. Compare the combined test IDs and outcomes with the complete CPU inventory. The hosted workflow retains its normal three shards.
+
+### Restored plain prompts, 2026-12-15
+
+Reproduce the [review case](https://github.com/ThinkFlowLab/OpenDirector/pull/480#discussion_r4929966631) with the saved A → B → C and independent D fixture above. In Chromium 151, use the Vite canvas projection to save B twice, reopen the project and query B through the browser client. B originally had no `promptContent`. Each save wrote one text block.
+
+| Event cursor | B's prompt | B and C before the fix | B and C after the fix |
+| --- | --- | --- | --- |
+| 27 | `Frame 1` | reusable, reusable | reusable, reusable |
+| 28 | `Frame 1!` | stale, pending_upstream | stale, pending_upstream |
+| 29, including reopen | `Frame 1` | stale, pending_upstream | reusable, reusable |
+
+Before the fix, B's only remaining field path was `spec.promptContent`. At cursor 29 the corrected client, CLI over loopback HTTP and Agent reports agreed on four `equal / reusable` items, two dependencies and no reasons. B's two raw fingerprints still differed. Querying left the saved snapshot and four calls to the image provider double unchanged. This check covers canvas saves and query receipts. It uses no live inference or impact panel.
+
+```sh
+python -m pytest -q tests/python/creation/test_generation_impact*.py -k 'prompt or native_h3'
+```
+
+The same selection had ten failures before the fix and all 19 cases passed afterward. The tests include split text, whitespace, an empty prompt with a preset, adapter-specific reference labels, changed parameters and a missing adopted file. Moving a reference token across a literal `@A` keeps the displayed string `@A@A` but still reports `spec.promptContent`.
+
+在 Chromium 中通过画布保存 B 的修改，再逐字恢复并重开工程。修复前仅剩的差异是 `spec.promptContent`，B 仍显示过期，C 仍等待上游。修复后两份原始指纹仍不同，浏览器客户端、CLI 与 Agent 均返回四个可复用结果。移动结构化引用，即使显示文本相同也仍会报告差异。验证使用落盘素材和模拟图片服务，未调用真实模型，也未验证工作台影响面板。

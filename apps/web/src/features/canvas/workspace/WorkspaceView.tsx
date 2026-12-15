@@ -10,7 +10,10 @@ import { Background, BackgroundVariant, MiniMap, SelectionMode, ViewportPortal }
 
 import "@xyflow/react/dist/style.css";
 import { resolveComposite, videoOrigins, videoSelection, type CompositeBinding } from "../../media-tools/videoSelection";
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import type { NodeConflictResolution } from "../../../backend/canvasRebase.ts";
+import { checkConflictChoices, getPendingRebase, setPendingRebase, subscribePendingRebase } from "./canvasConflictStore.ts";
+import { NodeConflictOverlay } from "./NodeConflictOverlay.tsx";
 import type { AssistantModelSelection } from "../../../backend/chat.ts";
 import { createNode, type CanvasNode } from "../../providers/model.ts";
 import { NodeVersionHistory } from "../NodeVersionHistory";
@@ -374,6 +377,53 @@ export function WorkspaceView({ rt, editingState, editSession }: {
   } = rt;
 
   const canvasEntry = useRef<((ready: boolean) => void) | null>(null);
+  const historyLabel = (action: "undo" | "redo", source?: string) =>
+    source === "external" || source === "agent"
+      ? t(`canvas.workspace.toolbar.${action}.${source}`)
+      : t(`canvas.workspace.toolbar.${action}`);
+  const [collabSource, setCollabSource] = useState<"external" | "agent" | null>(null);
+  useEffect(() => {
+    setCollabSource(null);
+    if (!ready) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const unsubscribe = creationClient(doc.id).listenExternalActivity((source) => {
+      setCollabSource(source);
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => setCollabSource(null), 8000);
+    });
+    return () => {
+      unsubscribe();
+      if (timer) clearTimeout(timer);
+    };
+  }, [doc.id, ready]);
+  const pendingRebase = useSyncExternalStore(
+    subscribePendingRebase,
+    getPendingRebase,
+    getPendingRebase,
+  );
+  const handleApplyRebaseConflicts = useCallback(
+    async (choices: Record<string, NodeConflictResolution>) => {
+      if (!pendingRebase || pendingRebase.projectId !== doc.id) return;
+      await saveQueue.current!.wait();
+      const current = () => getPendingRebase() === pendingRebase && historyRef.current.present.id === doc.id;
+      if (!current()) return;
+      const projection = workspaceProjection(doc.id);
+      const latest = await projection.client.refresh();
+      const remote = await projection.read(latest);
+      const checked = await checkConflictChoices(pendingRebase, choices, remote);
+      if (!current()) return;
+      if (projection.client.snapshot !== latest) {
+        throw new Error(t("errors.backend.saveConflict"));
+      }
+      projection.baseline = remote;
+      projection.basis = latest;
+      setPendingRebase(checked.conflicts.length ? { projectId: doc.id, rebased: checked } : null);
+      setHistory((history) => ({ ...history, present: {
+        ...checked.merged, viewport: history.present.viewport, settings: history.present.settings,
+      } }));
+    },
+    [pendingRebase, doc.id, historyRef, saveQueue, setHistory, t],
+  );
   const origins = useMemo(() => videoOrigins(jobs), [jobs]);
   const videoContext = useMemo(() => videoSelection(
     single ? [single] : selectedNodes, doc.nodes, origins,
@@ -906,6 +956,13 @@ export function WorkspaceView({ rt, editingState, editSession }: {
             <i className={saveStatus.state === "saved" ? "saved" : ""} />
             {desktop && desktopSidebarOpen ? saveStatusText : switchingStatus || saveStatusText}
           </span>}
+          {collabSource && (
+            <span className="cw-collaboration" role="status">
+              {collabSource === "agent"
+                ? t("canvas.workspace.collab.agent")
+                : t("canvas.workspace.collab.external")}
+            </span>
+          )}
           {saveStatus.state === "failed" && (
             <div className="cw-save-conflict-actions">
               <button onClick={() => void exportDocument()}>
@@ -1512,7 +1569,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
         <div className="cw-undo-controls">
           <IconButton
             name="undo"
-            label={t("canvas.workspace.toolbar.undo")}
+            label={historyLabel("undo", businessHistory.undoSource)}
             shortcut={shortcutKeys("undo")}
             ariaKeyshortcuts={shortcutAriaKeys("undo")}
             tooltipDelay={0}
@@ -1521,7 +1578,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
           />
           <IconButton
             name="redo"
-            label={t("canvas.workspace.toolbar.redo")}
+            label={historyLabel("redo", businessHistory.redoSource)}
             shortcut={shortcutKeys("redo")}
             ariaKeyshortcuts={shortcutAriaKeys("redo")}
             tooltipDelay={0}
@@ -3509,6 +3566,12 @@ export function WorkspaceView({ rt, editingState, editSession }: {
           }}
           onImportCanvas={importCanvasSource}
           onInsert={insertLibraryItems}
+        />
+      )}
+      {pendingRebase && pendingRebase.projectId === doc.id && (
+        <NodeConflictOverlay
+          conflicts={pendingRebase.rebased.conflicts}
+          onApply={handleApplyRebaseConflicts}
         />
       )}
       {!ready && (

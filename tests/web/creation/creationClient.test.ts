@@ -19,6 +19,7 @@ import {
   assetReference,
   type CreationOperation,
 } from "../../../apps/web/src/backend/creationClient.ts";
+import { rebaseCanvasDocument } from "../../../apps/web/src/backend/canvasRebase.ts";
 import { CreationProjection } from "../../../apps/web/src/backend/creationProjection.ts";
 import {
   DEFAULT_SETTINGS,
@@ -464,12 +465,12 @@ test("an accepted command whose snapshot refresh fails retains its original deli
         changed: [],
         jobIds: [crypto.randomUUID()],
         issues: [],
-        eventCursor: 1,
+        eventCursor: snapshot.eventCursor + 1,
       });
     }
     if (++refreshes === 1)
       throw new TypeError("connection lost after accepted reply");
-    return Response.json({ snapshot, edges: [] });
+    return Response.json({ ...snapshot, eventCursor: snapshot.eventCursor + 1 });
   };
   const specId = crypto.randomUUID();
   try {
@@ -697,7 +698,7 @@ function presentationFixture() {
   return { client, projection, document, basis, item, node, conflict };
 }
 
-test("a rejected move rebases over generated dimensions and preserves the generated result", async () => {
+test("a rejected move rebases over generated dimensions and preserves the generated result", async (t) => {
   const { client, projection, document, basis, item, node, conflict } =
     presentationFixture();
   const latest = {
@@ -726,10 +727,7 @@ test("a rejected move rebases over generated dimensions and preserves the genera
     expectedVersions: ObjectVersion[];
     payload: { operations: CreationOperation[] };
   }[] = [];
-  client.batch = async (operations, versions) => {
-    await CreationClient.prototype.batch.call(client, operations, versions);
-    return undefined;
-  };
+  t.mock.method(client, "batch", CreationClient.prototype.batch);
   globalThis.fetch = async (url, options) => {
     if (String(url).endsWith("/commands")) {
       const body = JSON.parse(options!.body as string);
@@ -745,7 +743,7 @@ test("a rejected move rebases over generated dimensions and preserves the genera
         commandId: body.commandId,
         status: "applied",
         issues: [],
-        changed: [],
+        changed: [{ objectType: "canvas_item", id: item.id, revision: 2 }],
         eventCursor: 2,
       });
     }
@@ -1144,6 +1142,23 @@ test("reference replacement and hiding preserve the intended project relationshi
     ["canvas.hide"],
   );
   assert.equal(client.snapshot.references[0]!.id, ref.id);
+  const hiddenTarget = {
+    ...basis,
+    eventCursor: 2,
+    canvasItems: basis.canvasItems.map(item => item.id === target.id ? { ...item, visible: false } : item),
+  };
+  client.install(hiddenTarget);
+  const original = await projection.read();
+  const moved = { ...original, nodes: [{ ...original.nodes[0]!, position: { x: 50, y: 60 } }] };
+  const renamed = { ...original, nodes: [{ ...original.nodes[0]!, data: { ...original.nodes[0]!.data, title: "CLI" } }] };
+  const result = rebaseCanvasDocument(original, moved, renamed);
+  projection.baseline = renamed;
+  projection.basis = hiddenTarget;
+  assert.equal(result.conflicts.length, 0);
+  assert.deepEqual((await projection.prepare(result.merged)).operations.map(op => op.type), ["canvas.move"]);
+  assert.deepEqual(result.merged.edges, original.edges);
+  const removed = rebaseCanvasDocument(original, { ...moved, edges: [] }, renamed);
+  assert.ok((await projection.prepare(removed.merged)).operations.some(op => op.type === "reference.remove"));
   // Display hiding must preserve every active business reference in the prompt.
   for (const binding of ["follow_current", "pinned", "pinned_source"] as const) {
     const reference: Reference =
@@ -2323,7 +2338,15 @@ test("subscribe requests protocol=2 and routes bootstrap, live frames, and proje
       projectId: snapshot.project.id,
       data: { jobId: "job-1", phase: null },
     });
-    push({ type: "job_phase", projectId: snapshot.project.id, data: { jobId: "gap", phase: "running" } });
+    const originalJobs = client.snapshot.jobs;
+    client.snapshot = { ...client.snapshot, jobs: [
+      { id: "gap", phase: "poll", status: "running" } as ProjectSnapshot["jobs"][number],
+    ] };
+    push({ type: "job_phase", projectId: snapshot.project.id, data: { jobId: "gap", phase: "download" } });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(client.generationSnapshot().jobs[0]!.phase, "download");
+    assert.equal(client.snapshot.jobs[0]!.phase, "poll");
+    client.snapshot = { ...client.snapshot, jobs: originalJobs };
     push({ type: "bootstrap", projectId: snapshot.project.id, data: { jobPhases: {} } });
     push({
       type: "project_event",
@@ -2350,7 +2373,7 @@ test("subscribe requests protocol=2 and routes bootstrap, live frames, and proje
     assert.deepEqual(jobPhases, [
       ["job-1", "running"],
       ["job-1", null],
-      ["gap", "running"],
+      ["gap", "download"],
       ["gap", null],
     ]);
     assert.equal(client.snapshot.eventCursor, nextSnapshot.eventCursor);
@@ -2514,3 +2537,165 @@ for (const [type, failedStream] of [
     }
   });
 }
+
+test("a definitive 409 retires a submission while unknown retries stay scoped to the batch", async (t) => {
+  const snapshot = empty(), client = new CreationClient(snapshot.project.id);
+  client.install(snapshot);
+  const ids: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
+    if (!url.endsWith("/commands")) return new Response(null, { status: 404 });
+    ids.push(JSON.parse(options.body as string).commandId);
+    if (ids.length === 1) return Response.json({ code: "revision_conflict" }, { status: 409 });
+    throw new TypeError("offline");
+  });
+  for (const batchId of ["first", "first", "first", "second"]) {
+    await assert.rejects(client.command("generation.submit", { specId: "spec", expectedSpecRevision: 1, batchId }));
+  }
+  assert.notEqual(ids[0], ids[1]);
+  assert.equal(ids[1], ids[2]);
+  assert.notEqual(ids[2], ids[3]);
+});
+
+test("two submit lanes pin upstream versions without blocking cancellation or rereading an installed cursor", async (t) => {
+  const snapshot = {
+    ...empty(),
+    canvasItems: [
+      { id: "target", revision: 2, binding: { role: "generation", objectRef: { id: "spec" } } },
+      { id: "source", revision: 3, binding: { role: "material", objectRef: { assetId: "asset" } } },
+    ],
+    assets: [{ id: "asset", revision: 4 }],
+    references: [{ id: "ref", revision: 5, targetSpecId: "spec", binding: "follow_current", active: true, source: { id: "source" } }],
+    generationSpecs: [{ id: "spec", revision: 6, kind: "image" }],
+    jobs: [{ id: "job", revision: 7, inputFingerprint: "x" }],
+  } as unknown as ProjectSnapshot;
+  const client = new CreationClient(snapshot.project.id);
+  client.install(snapshot);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const sent: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
+    assert.ok(url.endsWith("/commands"));
+    const body = JSON.parse(options.body as string);
+    sent.push(body.type);
+    if (body.type === "generation.submit") {
+      assert.deepEqual(body.expectedVersions.map((v: ObjectVersion) => [v.id, v.revision]),
+        [["spec", 6], ["target", 2], ["ref", 5], ["source", 3], ["asset", 4]]);
+      await gate;
+    }
+    return Response.json({ status: "accepted", eventCursor: snapshot.eventCursor });
+  });
+  const jobs = ["one", "two", "three"].map((id) => client.submit("target", "if_current", id));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  try {
+    await client.control("job", "cancel");
+    assert.deepEqual(sent, ["generation.submit", "generation.submit", "job.cancel"]);
+  } finally {
+    release();
+    await Promise.all(jobs);
+  }
+  assert.equal(sent.length, 4);
+});
+
+test("deferred refresh invalidates only changed reference evidence", async (t) => {
+  const snapshot = {
+    ...empty(),
+    canvasItems: ["a", "b"].map((id) => ({ id, revision: 1, binding: { role: "empty" } })),
+    references: ["a", "b"].map((id) => ({ id, revision: 1, active: true, targetSpecId: "target",
+      binding: "follow_current", source: { id } })),
+  } as unknown as ProjectSnapshot;
+  const client = new CreationClient(snapshot.project.id);
+  client.install(snapshot);
+  client.referenceStates = new Map([["a", "used"], ["b", "pending"]]);
+  t.mock.method(globalThis, "fetch", async () => Response.json({
+    ...snapshot, eventCursor: 2, canvasItems: [{ ...snapshot.canvasItems[0], revision: 2 }, snapshot.canvasItems[1]],
+  }));
+  await client.refresh(2, true);
+  assert.deepEqual([...client.referenceStates], [["a", "unknown"], ["b", "pending"]]);
+  client.close();
+});
+
+test("a save advances over local asset receipts but never an intervening unseen event", async (t) => {
+  const { client, projection, document, basis, item, node } = presentationFixture();
+  let cursor = basis.eventCursor;
+  t.mock.method(globalThis, "fetch", async () => {
+    client.install({ ...basis, eventCursor: ++cursor });
+    return Response.json({ status: "applied", eventCursor: cursor,
+      changed: [{ objectType: "asset", id: crypto.randomUUID(), revision: 1 }] });
+  });
+  t.mock.method(client, "batch", async () => {
+    client.install({ ...basis, eventCursor: ++cursor, canvasItems: [{ ...item, revision: cursor }] });
+    return { status: "applied", eventCursor: cursor,
+      changed: [{ objectType: "canvas_item", id: item.id, revision: cursor }] };
+  });
+  const write = () => client.command("asset.writeText", { name: "note.md", text: "draft" });
+  const move = (x: number) => projection.save({
+    ...document, nodes: [{ ...node, position: { x, y: 30 } }],
+  }, { saveView: false });
+  await write();
+  await write();
+  await move(40);
+  const saved = client.snapshot;
+  assert.equal(projection.basis, saved);
+  await write();
+  cursor++;
+  await write();
+  await move(50);
+  assert.equal(projection.basis, saved);
+  assert.notEqual(projection.basis, client.snapshot);
+  client.close();
+});
+
+for (const noop of ["asset.import", "creation.batch"]) {
+  test(`a noop ${noop} cannot claim an external event as a local save`, async (t) => {
+    const { client, projection, document, basis, item, node } = presentationFixture();
+    const remote = { ...basis, eventCursor: 2, canvasItems: [{ ...item, title: "External", revision: 2 }] };
+    client.install(remote);
+    t.mock.method(globalThis, "fetch", async () => Response.json({ status: "noop", eventCursor: 2, changed: [] }));
+    if (noop === "asset.import")
+      await client.command("asset.import", { uploadHandle: crypto.randomUUID(), name: "note.md", expectedKind: "text" });
+    t.mock.method(client, "batch", async () => {
+      if (noop === "creation.batch") return { status: "noop", eventCursor: 2, changed: [] };
+      client.install({ ...remote, eventCursor: 3 });
+      return { status: "applied", eventCursor: 3,
+        changed: [{ objectType: "canvas_item", id: item.id, revision: 3 }] };
+    });
+    await projection.save({ ...document, nodes: [{ ...node, position: { x: 40, y: 30 } }] }, { saveView: false });
+    assert.equal(projection.basis, basis);
+    assert.notEqual(projection.basis, client.snapshot);
+    client.close();
+  });
+}
+
+test("a partial save cannot adopt an unseen revision as the basis for conflict resolution", async (t) => {
+  const { client, projection, document, basis, item, node } = presentationFixture();
+  t.mock.method(client, "batch", async () => {
+    client.install({ ...basis, eventCursor: 4,
+      canvasItems: [{ ...item, title: "Third version", revision: 4 }] });
+    return { status: "applied", eventCursor: 3, changed: [{ objectType: "canvas_item", id: item.id, revision: 3 }] };
+  });
+  await projection.save({ ...document, nodes: [{ ...node, position: { x: 40, y: 30 } }] }, { saveView: false });
+  assert.equal(projection.basis, basis);
+  assert.notEqual(projection.basis, client.snapshot);
+});
+
+test("same batch candidate slots keep independent replay identities without changing the payload", async (t) => {
+  const snapshot = empty();
+  const client = new CreationClient(snapshot.project.id);
+  client.install({ ...snapshot,
+    canvasItems: [{ id: "target", revision: 1, binding: { role: "generation", objectRef: { id: "spec" } } } as CanvasItem],
+    generationSpecs: [{ id: "spec", revision: 2, kind: "image" } as ImageGenerationSpec],
+  });
+  const ids: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
+    if (!url.endsWith("/commands")) return new Response(null, { status: 404 });
+    const body = JSON.parse(options.body as string);
+    assert.equal("executionSlot" in body.payload, false);
+    ids.push(body.commandId);
+    throw new TypeError("offline");
+  });
+  const submit = (slot: number) => client.submit("target", slot ? "candidate_only" : "if_current", "batch", undefined, slot);
+  await Promise.all([0, 1, 2, 3].map((slot) => assert.rejects(submit(slot))));
+  assert.equal(new Set(ids).size, 4);
+  await assert.rejects(submit(2));
+  assert.equal(ids[4], ids[2]);
+});

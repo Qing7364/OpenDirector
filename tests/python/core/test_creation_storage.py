@@ -2,9 +2,10 @@
 import json
 import os
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 import shutil
+import sqlite3
 from threading import Event
 import time
 from legacy_fixtures import legacy_project
@@ -1593,3 +1594,122 @@ def test_os_recycle_restore_returns_a_visible_project(projects, tmp_path, monkey
     assert not projects.list_projects()['projects']
     recycled.rename(original)
     assert restarted(projects).snapshot(created.projectId).project.name == 'Example'
+
+
+def test_stream_ownership_survives_another_instance_and_recovers_only_in_partition(projects):
+    pid = create(projects).projectId
+    owner, other = str(uuid4()), str(uuid4())
+    local = projects.local
+
+    def claim(session, partition='browser'):
+        return projects.open_canvas(pid, session, allow_preview=True, client_partition=partition)[1]['mode']
+
+    assert claim(owner) == 'edit'
+    first = local.attach_stream(owner, pid)
+    second = local.attach_stream(owner, pid)
+    assert first and second and first != second
+    restarted = LocalProjects(local.repository)
+    restarted.detach_stream(first)
+    restarted.detach_stream(first)
+    with local.transaction() as db:
+        row = local.editor(db, str(pid))
+        assert row['conn_count'] == 1 and row['detached_at'] is None
+        assert row['expires'] == float('inf')
+    assert claim(other) == 'preview'
+    local.detach_stream(second)
+    assert claim(other) == 'preview'
+    with local.transaction() as db:
+        assert local.editor(db, str(pid))['detached_at'] is not None
+        db.execute('UPDATE sessions SET detached_at=?', (time.time() - 3,))
+    assert claim(other, 'another browser') == 'preview'
+    assert claim(other) == 'edit'
+    assert projects.editing_state(pid, owner) == {'mode': 'preview'}
+
+
+def test_restart_reaps_dead_connections_only_and_handles_legacy_sessions(tmp_path):
+    local = LocalProjects(tmp_path)
+    owner, pid = str(uuid4()), str(uuid4())
+    with sqlite3.connect(local.database) as db:
+        db.execute('DROP TABLE sessions')
+        db.execute('CREATE TABLE sessions(id TEXT PRIMARY KEY, project_id TEXT, expires REAL, path TEXT)')
+        db.execute("INSERT INTO sessions VALUES (?,?,?,?)", (owner, pid, float('inf'), 'path'))
+    migrated = LocalProjects(tmp_path)
+    with migrated.transaction() as db:
+        row = migrated.editor(db, pid)
+        assert row['detached_at'] is not None and row['client_partition'] == ''
+        db.execute('UPDATE sessions SET detached_at=0')
+        assert not migrated.acquire_edit_lease(db, dict(id=pid, path='path'), str(uuid4()),
+                                               allow_preview=True, client_partition='another browser')
+    assert migrated.attach_stream(owner, pid)
+    with migrated.transaction() as db:
+        db.execute('UPDATE session_streams SET pid=-1')
+    restarted = LocalProjects(tmp_path)
+    with restarted.transaction() as db:
+        row = restarted.editor(db, pid)
+        assert row['conn_count'] == 0 and row['detached_at'] is not None
+        assert row['expires'] == float('inf')
+
+
+def test_pid_probe_runs_outside_write_lock_and_cannot_remove_a_new_connection(projects, monkeypatch):
+    pid, owner = create(projects).projectId, str(uuid4())
+    local = projects.local
+    projects.open_canvas(pid, owner, allow_preview=True, client_partition='profile')
+    stale = local.attach_stream(owner, pid)
+    assert stale
+
+    seen = []
+
+    def probe(process):
+        seen.append(process)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pool.submit(reconnect).result(timeout=2)
+        return len(seen) == 2
+
+    def reconnect():
+        with local.lease_db_write(timeout=0.5):
+            pass
+        if len(seen) == 1:
+            local.detach_stream(stale)
+            assert local.attach_stream(owner, pid)
+
+    monkeypatch.setattr('opendirector.infrastructure.local_projects.pid_alive', probe)
+    LocalProjects(local.repository)
+    _, state = projects.open_canvas(pid, str(uuid4()), allow_preview=True, client_partition='profile')
+    assert state == {'mode': 'preview'}
+    with local.transaction() as db:
+        assert local.editor(db, str(pid))['conn_count'] == 1
+    assert seen == [os.getpid(), os.getpid()]
+
+
+def test_stream_detach_retries_after_writer_contention_without_removing_a_reconnect(projects, monkeypatch):
+    pid, owner = create(projects).projectId, str(uuid4())
+    local = projects.local
+    projects.open_canvas(pid, owner, allow_preview=True, client_partition='profile')
+    first = local.attach_stream(owner, pid)
+    second = local.attach_stream(owner, pid)
+    assert first and second
+    other = LocalProjects(local.repository)
+    write = local.lease_db_write
+    monkeypatch.setattr(local, 'lease_db_write', lambda: write(timeout=0.05))
+
+    def connections():
+        with other.lease_db_read() as db:
+            row = other.editor(db, str(pid))
+            ids = {r['conn_id'] for r in db.execute('SELECT conn_id FROM session_streams WHERE session_id=?', (owner,))}
+            return ids, row['conn_count'], row['detached_at']
+
+    with closing(sqlite3.connect(local.database)) as blocker:
+        blocker.execute('BEGIN IMMEDIATE')
+        local.detach_stream(first)
+        local.detach_stream(first)
+        local.detach_stream(second)
+        assert connections() == ({first, second}, 2, None)
+    live = other.attach_stream(owner, pid)
+    assert live
+    deadline = time.monotonic() + 5
+    while connections()[0] != {live} and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert connections() == ({live}, 1, None)
+    other.detach_stream(live)
+    ids, count, detached = connections()
+    assert not ids and count == 0 and detached is not None

@@ -214,9 +214,6 @@ try {
   await panel.getByText("已收到创作要求。", { exact: true }).waitFor();
   assert.equal(await create.getAttribute("aria-disabled"), "true");
   await history.click();
-  await picker
-    .getByText("请先停止或等待当前回复结束，再切换会话", { exact: true })
-    .waitFor();
   await until(
     () => picker.locator(".cw-assistant-session-row").count(),
     (value) => value === 2,
@@ -224,8 +221,8 @@ try {
   );
   assert.equal(
     await picker.locator(".cw-assistant-session-row:enabled").count(),
-    0,
-    "Switching stays closed while a reply runs",
+    2,
+    "Historical sessions stay browsable read-only while a reply runs",
   );
   assert.ok(
     (await picker
@@ -233,7 +230,15 @@ try {
       .count()) > 0,
     "Rename and delete stay available while a reply runs",
   );
-  await page.keyboard.press("Escape");
+  await picker.getByRole("button", { name: /海边短片/ }).click();
+  await panel.getByText("会话预览", { exact: true }).waitFor();
+  assert.equal((await api(path)).conversationId, second.conversationId);
+  await panel.getByRole("button", { name: "切换到此会话" }).click();
+  await until(editorText, (value) => value.includes("海边草稿"), "Draft restored while another reply runs");
+  assert.ok((await api(path + "/conversations/" + second.conversationId)).activeTurnId);
+  await history.click();
+  await picker.getByRole("button", { name: /森林短片/ }).click();
+  await panel.getByRole("button", { name: "停止回复", exact: true }).waitFor();
   assert.ok(await panel.isVisible());
   assert.equal(await picker.count(), 0);
   await panel.getByRole("button", { name: "停止回复", exact: true }).click();
@@ -626,8 +631,8 @@ try {
   await streamingRow.waitFor();
   assert.equal(
     await streamingRow.locator(".cw-assistant-session-row").isDisabled(),
-    true,
-    "The row itself stays closed while its reply runs",
+    false,
+    "Historical session rows stay browsable read-only while a reply runs (P2C-03)",
   );
   await streamingRow.hover();
   await streamingRow.getByRole("button", { name: "重命名", exact: true }).click();
@@ -790,6 +795,116 @@ try {
   const content = await fetch(`${base}/api${projectPath}/assets/${reference.assetId}/content`, { headers });
   assert.equal(content.status, 200);
   assert.equal(await content.text(), updatedScript);
+
+  await create.click();
+  await until(editorText, (text) => text === "", "Wait for the new composer");
+  await editor.fill("晨雾中的码头");
+  const harbor = await until(() => api(path), (chat) => chat.draft === "晨雾中的码头", "Save harbor prompt");
+  await create.click();
+  await until(editorText, (text) => text === "", "Wait for the new composer");
+  await api("/creation-test-assistant-gate", { open: false });
+  await editor.fill("雨夜的车站");
+  await send.click();
+  await panel.getByText("已收到创作要求。", { exact: true }).waitFor();
+  const station = await api(path);
+  assert.ok(station.activeTurnId);
+  const readChat = (chat) => api(path + "/conversations/" + chat.conversationId);
+  await history.click();
+  await picker.getByRole("button", { name: /晨雾中的码头/ }).click();
+  await panel.getByRole("button", { name: "切换到此会话" }).click();
+  await until(editorText, (text) => text === harbor.draft, "Restore harbor prompt");
+  await send.click();
+  await panel.getByText("已收到创作要求。", { exact: true }).waitFor();
+  await editor.fill("保留码头远景，下一镜切到渡船");
+  const runningHarbor = await until(() => readChat(harbor),
+    (chat) => chat.activeTurnId && chat.draft === "保留码头远景，下一镜切到渡船", "Save draft during reply");
+  assert.notEqual(runningHarbor.activeTurnId, station.activeTurnId);
+  await history.click();
+  await until(() => picker.getByText(/回复中/).count(), (count) => count === 2, "Both chats must be running");
+  await picker.getByRole("button", { name: /雨夜的车站/ }).click();
+  await panel.getByRole("button", { name: "切换到此会话" }).click();
+  await panel.getByRole("log").getByText("雨夜的车站", { exact: true }).waitFor();
+  await panel.getByRole("button", { name: "停止回复", exact: true }).click();
+  await panel.getByText("已停止回复", { exact: true }).waitFor();
+  assert.equal((await readChat(harbor)).activeTurnId, runningHarbor.activeTurnId);
+  await api("/creation-test-assistant-gate", { open: true });
+  const completedHarbor = await until(() => readChat(harbor),
+    (chat) => !chat.activeTurnId && chat.messages.at(-1)?.status === "complete", "Harbor finishes independently");
+  assert.equal(completedHarbor.messages.at(-1).text, "已收到创作要求。这是隔离测试回复。");
+  assert.equal(completedHarbor.draft, runningHarbor.draft);
+  await page.reload();
+  await page.getByText("已保存到本机", { exact: true }).waitFor();
+  await show();
+  await panel.getByText("已停止回复", { exact: true }).waitFor();
+  const stoppedStation = await api(path);
+  assert.equal(stoppedStation.conversationId, station.conversationId);
+  assert.equal(stoppedStation.messages.at(-1).status, "stopped");
+  assert.equal(stoppedStation.messages.at(-1).text, "已收到创作要求。");
+  await history.click();
+  await picker.getByRole("button", { name: /晨雾中的码头/ }).click();
+  await panel.getByText(completedHarbor.messages.at(-1).text, { exact: true }).waitFor();
+  await until(editorText, (text) => text === runningHarbor.draft, "Reopen completed reply and unsent draft");
+  assert.equal((await api(path)).conversationId, harbor.conversationId);
+
+  await create.click();
+  await until(editorText, (text) => text === "", "Start an empty chat for queue handoff");
+  await api("/creation-test-assistant-gate", { open: false });
+  await editor.fill("第一镜");
+  const starting = page.waitForRequest((req) => req.url().endsWith("/assistant/turns") && req.method() === "POST");
+  await send.click();
+  const sent = await starting;
+  await panel.getByText("已收到创作要求。", { exact: true }).waitFor();
+  const followupId = crypto.randomUUID();
+  const queued = await fetch(base + "/api" + path + "/messages", {
+    method: "POST",
+    headers: { ...headers, "Content-Type": "application/json",
+      "X-OpenDirector-Session": sent.headers()["x-opendirector-session"] },
+    body: JSON.stringify({ ...sent.postDataJSON(), id: followupId, text: "第二镜", content: [{ type: "text", text: "第二镜" }],
+      expectedRevision: (await api(path)).revision }),
+  });
+  assert.equal(queued.status, 202, await queued.text());
+  await editor.fill("留给第三镜的草稿");
+  await until(() => api(path), (chat) => chat.draft === "留给第三镜的草稿", "Persist a newer draft");
+  await api("/creation-test-assistant-gate", { open: true, once: true });
+  await panel.getByRole("log").getByText("第二镜", { exact: true }).waitFor();
+  await panel.getByText("已收到创作要求。", { exact: true }).waitFor();
+  assert.equal((await api(path)).activeTurnId, followupId);
+  const stopping = page.waitForRequest((req) => req.url().includes("/stop?") && req.method() === "POST");
+  await panel.getByRole("button", { name: "停止回复", exact: true }).click();
+  assert.ok((await stopping).url().includes("/turns/" + followupId + "/stop?"));
+  await panel.getByText("已停止回复", { exact: true }).waitFor();
+  assert.equal(await editorText(), "留给第三镜的草稿");
+  const afterStop = await api(path);
+  assert.equal(afterStop.draft, "留给第三镜的草稿");
+  assert.deepEqual(afterStop.messages.map((message) => message.status), ["complete", "complete", "complete", "stopped"]);
+
+  await create.click();
+  await until(editorText, (text) => text === "", "Open a chat for the cleanup failure");
+  await editor.fill("测试停止后的进程清理");
+  await send.click();
+  await panel.getByText("已收到创作要求。", { exact: true }).waitFor();
+  await panel.getByRole("button", { name: "停止回复", exact: true }).click();
+  const warning = panel.getByText(/无法确认 Agent CLI 进程树已退出/);
+  await warning.waitFor();
+  const interrupted = await api(path);
+  assert.equal(interrupted.messages.at(-1).errorCode, "agent_cli_cleanup_failed");
+  assert.equal(interrupted.messages.at(-1).status, "interrupted");
+  await page.reload();
+  await page.getByText("已保存到本机", { exact: true }).waitFor();
+  await show();
+  await warning.waitFor();
+  await panel.getByText("已收到创作要求。", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "EN", exact: true }).click();
+  await page.getByText(/The Agent CLI process tree may still be running/).waitFor();
+  await page.getByRole("button", { name: "中文", exact: true }).click();
+  await warning.waitFor();
+  await api("/creation-test-assistant-gate", { open: true });
+  await editor.fill("继续整理下一镜");
+  await send.click();
+  await panel.getByText("已收到创作要求。这是隔离测试回复。", { exact: true }).waitFor();
+  const resumed = await until(() => api(path),
+    (chat) => !chat.activeTurnId && chat.messages.at(-1)?.status === "complete", "Complete another turn after cleanup failure");
+  assert.equal(resumed.conversationId, interrupted.conversationId);
 
   assert.deepEqual(errors, []);
   console.log(

@@ -12,7 +12,7 @@
 
 卡片和列表显示随应用打包的发布方头像。没有可用头像时，显示媒体类型图标。搜索 `MiniMaxAI/MiniMax-H3` 可找到 MiniMax H3 Lite。部署窗口链接到 MiniMax 官方模型页。Lite 安装器仍从 ModelScope 下载 Comfy-Org 的量化文件。
 
-**部署管理**列出当前部署及进行中的任务。可以启动模型、停止或重启空闲模型、复制日志路径。移除 Apple Silicon 上的托管部署会保留权重。**推理引擎**列出各引擎的平台要求和模型。
+**部署管理**列出当前部署及进行中的任务。可以启动模型、停止或重启空闲模型、查看日志。移除 Apple Silicon 上的托管部署会保留权重。**推理引擎**列出各引擎的平台要求和模型。
 
 **权重管理**展示模型目录中已缓存的版本及其依赖。展开目录可复制路径，点击引用模型名可进入部署管理。删除版本前先移除引用它的部署，并确认其他应用无需使用这份缓存。多个版本共用文件时，实际释放空间可能小于显示大小。
 
@@ -29,6 +29,14 @@
 3. 在**部署管理**中查看进度。关闭设置后部署仍会继续。模型服务通过就绪检查后，模型会自动加入选择列表。若部署失败，请根据提示和日志排查后重试，应用会复用已有的可用文件。
 
 停止空闲模型可释放显存。移除部署会保留已下载的权重。推理服务仅监听主机的回环地址。
+
+## 部署与运行日志
+
+安装时展开**安装详情**，服务启动后展开**运行日志**。也可以在**部署管理**中点击模型下方的**日志**。向上滚动可暂停跟随，点击**回到最新**可恢复。
+
+点击搜索图标查找文字，点击复制图标复制当前日志。点击**放大**可查看历史记录、按阶段或级别筛选、下载日志。安装失败时会自动展开**技术详情**。请先查看处理建议，再重试。共享环境日志可能包含其他模型的历史错误。
+
+每个部署方案保留最近 30 次执行的阶段记录。没有阶段记录的旧日志可单独按文件查看。每阶段显示最近 64 KiB 内最多 800 行，每行最多 4096 个字符。复制和下载使用当前筛选结果。**复制诊断信息**包含设备、引擎、执行记录和当前日志窗口中未筛选的最后 80 行。系统会遮盖常见凭据，分享前仍请检查内容。
 
 ## Linux 单用户局域网验证
 
@@ -132,9 +140,7 @@ Apple Silicon 上的本地 MOSS 转录服务会在采样前和 CPU 读取结果�
 
 ### YuE2-3B 音乐生成（实验性）
 
-在 Apple Silicon Mac 上，从**设置 → 模型接入 → 本地模型 → 音频**选择 **YuE2-3B**。此实验配方使用可信的预装 Python 3.12 环境。在本地推理目录（默认 `~/.opendirector/.opendirector/local-inference`）下，为 `runtimes/yue2-3b/bin/python` 安装支持 YuE2 的 vLLM-Omni 和 vLLM-Metal，并将 Metal 的 `yue2_mps.yaml` 复制为 `runtimes/yue2-3b/deploy.yaml`。
-
-按[配方](../../packages/core/src/opendirector/domain/local-model-recipes.json)指定的版本和文件清单，将 `m-a-p/YuE2-3B` 和 `m-a-p/YuE2-Vae` 放入 Hugging Face Hub 缓存。刷新本地模型列表即可部署。停止或移除部署会保留预装文件。
+在 Apple Silicon Mac 上，从**设置 → 模型接入 → 本地模型 → 音频**选择 **YuE2-3B**，点击**下载并启动**。应用会复用 Metal 共享环境，检查本地缓存并按需下载模型及解码器。停止和移除部署都会保留权重。
 
 ## 兼容性与诊断
 
@@ -184,6 +190,56 @@ Hugging Face 缓存：`$HF_HOME/hub`；未设置 `HF_HOME` 时使用
 当前实现按需准备运行时，尚未把 Omni 环境打入桌面安装包。若发行版本要宣称满足
 issue #706 的内置运行时验收，还需要补打包交付和干净设备的真实推理证据。
 
+## 本地模型下载源
+
+在上面的本地推理目录创建 `download-sources.toml`，重启 OpenDirector。
+所有本地模型安装器共用这份文件，包括 Windows H3 与 MOSS。示例启用一个第三方
+Hugging Face 镜像并替换 PyPI 镜像列表。候选站点可以看到你的 IP 和请求的包或
+模型路径。部分模型会执行仓库代码，仅核对版本号无法证明镜像文件可信，请只添加可信来源。
+
+```toml
+[policy]
+mode = "auto"
+probe_timeout_ms = 3000
+cooldown_seconds = 600
+
+[sources.huggingface]
+mirrors = ["https://hf-mirror.com"]
+
+[sources.pypi]
+mirrors = ["https://pypi.tuna.tsinghua.edu.cn/packages/"]
+```
+
+- `auto` 按样本响应时间对可用镜像和官方源排序。`prefer-mirrors` 优先镜像。
+  `custom` 只使用自定义列表与官方源。`official-only` 禁用 TOML 镜像。
+  配置无效时使用原始来源。
+- 进程中显式设置的非空 `HF_ENDPOINT` 始终优先，包括 `official-only` 模式。
+  先请求该端点，传输失败后才按策略探测其他来源。取消该变量后完全按 TOML 选源。
+  访问非官方端点时，Hub 下载进程禁用隐式登录。显式端点仅表示偏好，仍会回退到其他站点。
+- 每个列表替换一类内置镜像，最多八个 HTTPS 地址，不含凭据、查询参数或片段。
+  官方地址由内置 TOML 固定。探测超时范围为 100–15000 毫秒，冷却时间为 0–86400 秒。
+  客户端内部重试结束后，同一次选源不再重复选择已失败端点。
+  `source-health.json` 保存镜像冷却记录与上次锁定依赖安装来源。
+
+| 配置键 | 镜像格式 |
+| --- | --- |
+| `pypi` | 以 `/packages/` 结尾的包文件前缀，默认清华、中科大、阿里云 |
+| `torch-mac` | PyTorch 夜间版 CPU wheel 前缀，默认阿里云 |
+| `github` | 替换 GitHub 主机的文件前缀，用于有哈希的 wheel 与归档 |
+| `python` | CUDA 环境的 uv 托管 CPython 发行文件下载前缀 |
+| `huggingface` | 支持 Hub API 和 resolve 的端点，覆盖快照、附属模型、适配器和 Windows MOSS |
+| `modelscope` | 下载 H3 权重的 ModelScope 站点根地址 |
+| `comfyui` | 完整 Git 克隆地址，默认 GitCode、Gitee |
+| `pip`、`torch-cu130` | Windows pip 软件包索引和 CUDA wheel 索引 |
+
+其他镜像列表默认留空。同步锁定依赖时先尝试离线缓存。uv 在 `logs/runtime.log`
+中报告失败的下载地址后，仅切换对应类别。优先探测离线同步报告缺失的锁定文件，
+无法确定文件时优先选取通用 wheel。已排序的候选源全部失败后，可再尝试最多两个
+样本探测未通过的镜像。uv 仍校验锁文件中的哈希。
+Hub 快照探测会核对版本元数据并抽测文件。CDN 重定向仍可能访问上游。
+Windows 权重下载校验大小和 SHA-256，Git 检出固定提交。
+这些配置不改变桌面更新链接或远程生成服务。
+
 ## 开发与配置
 
 `packages/core/src/opendirector/domain/local-model-recipes.json` 保存唯一一套运行时
@@ -192,9 +248,7 @@ issue #706 的内置运行时验收，还需要补打包交付和干净设备的
 `.opendirector/models.json` 保存调用方使用的连接。PID 或端口不能作为持久化的
 “运行中”证据。
 
-`OPENDIRECTOR_LOCAL_MODELS_ROOT` 可以指定管理目录。开发时可通过
-`OPENDIRECTOR_OMNI_PYTHON` 指定已准备好的推理 Python；核心包版本必须与共享
-运行时配置一致，应用不会向这个外部环境安装或修改依赖。
+用 `OPENDIRECTOR_LOCAL_MODELS_ROOT` 指定管理目录。每个平台上的 vLLM-Omni 模型共用同一版本的环境。升级时新版本使用独立目录，旧版本和模型缓存保留。若共享依赖缺失，请先停止使用该环境的模型，再重新启动以修复依赖。
 
 应用内置 uv 0.11.16，部署时使用随包交付的
 `domain/local-omni-runtime/pyproject.toml` 和 `uv.lock` 执行

@@ -253,6 +253,13 @@ if args.assistant_fixture:
             finally:
                 await gateway.close()
             return
+        if prompt == '测试停止后的进程清理':
+            from opendirector.agent.process import ProcessCleanupError
+            yield {'type': 'delta', 'text': '已收到创作要求。'}
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                raise ProcessCleanupError() from None
         if prompt == '建议回复验收':
             yield {'type': 'delta', 'text': (
                 '- 展开海边重逢的完整分镜\n'
@@ -306,8 +313,11 @@ def health():
 
 @app.post('/api/creation-test-assistant-gate')
 async def gate_assistant(request: Request):
-    if (await request.json()).get('open') is True:
+    options = await request.json()
+    if options.get('open') is True:
         assistant_gate.set()
+        if options.get('once'):
+            assistant_gate.clear()
     else:
         assistant_gate.clear()
     return dict(open=assistant_gate.is_set())

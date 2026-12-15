@@ -6,7 +6,9 @@ from uuid import UUID
 
 from opendirector.domain.creation.base import ObjectVersion
 from opendirector.domain.creation.commands import GenerationImpactQuery
-from opendirector.domain.creation.generation import ResolvedReference, freeze_input_snapshot, resolve_h3_timeline_guide
+from opendirector.domain.creation.generation import (
+    InputSnapshot, ResolvedReference, freeze_input_snapshot, resolve_h3_timeline_guide, transmitted_assets,
+)
 from opendirector.domain.creation.impact import (
     GenerationImpactItem, GenerationImpactReport, ImpactDependency, ImpactReason,
     TimelineClipImpactConsumer, TimelineTextImpactConsumer,
@@ -15,7 +17,7 @@ from opendirector.domain.creation.impact_messages import IMPACT_ERROR_ZH
 from opendirector.domain.creation.models import ModelConfigPublic, ModelSnapshot
 from opendirector.domain.creation.project import ProjectSnapshot
 from opendirector.domain.creation.validation import ContractError
-from opendirector.domain.rule_facts import GENERATION_IMPACT_EVIDENCE_LIMIT
+from opendirector.domain.rule_facts import GENERATION_IMPACT_EVIDENCE_LIMIT, REFERENCE_CONTENT_PARTS
 from opendirector.domain.projects import ProjectError
 from opendirector.ports.gateway import gateway
 
@@ -223,6 +225,30 @@ def _basis_complete(job):
     return True
 
 
+def _reuse_inputs(current: InputSnapshot, accepted: InputSnapshot) -> InputSnapshot:
+    """Compare equivalent plain text in the adopted Job's representation."""
+    spec, old = current.spec, accepted.spec
+    if spec.prompt != old.prompt or spec.promptContent == old.promptContent:
+        return current
+    for parts in (spec.promptContent, old.promptContent):
+        if parts is None:
+            continue
+        if (len(parts) > REFERENCE_CONTENT_PARTS or any(part.type != 'text' for part in parts)
+                or ''.join(part.text for part in parts) != spec.prompt):
+            return current
+    if current.presetPrompt and not spec.prompt.strip() and bool(spec.promptContent) != bool(old.promptContent):
+        return current
+    if spec.promptContent is None or old.promptContent is None:
+        assets = transmitted_assets(current.references)
+        if spec.kind == 'text' and assets:
+            return current
+        if (current.model.inputRules.profile == 'fasth3-omni'
+                and any(ref.asset.kind != 'text' for ref in assets.values())):
+            return current
+    aligned = spec.model_copy(update={'promptContent': old.promptContent})
+    return current.model_copy(update={'spec': aligned})
+
+
 def _changed_fields(old, current):
     paths = []
     for field in ('prompt', 'promptContent', 'parameters'):
@@ -356,6 +382,7 @@ def analyze_generation_impact(snapshot: ProjectSnapshot, *, root_spec_ids: tuple
                     current = freeze_input_snapshot(effective, model, refs)
             except (ValueError, StopIteration, KeyError):
                 reasons.append(ImpactReason(code='input_unresolved', objectId=spec.id))
+        current_fingerprint = current.fingerprint() if current is not None else None
         input_state, reuse = 'unresolved', 'unknown'
         if spec.currentResultId is None:
             input_state, reuse = 'no_baseline', 'no_result'
@@ -364,7 +391,9 @@ def analyze_generation_impact(snapshot: ProjectSnapshot, *, root_spec_ids: tuple
             reasons.append(ImpactReason(code='baseline_missing', objectId=spec.currentResultId))
         else:
             if current is not None:
-                input_state = 'equal' if current.fingerprint() == job.inputFingerprint else 'changed'
+                comparison = _reuse_inputs(current, job.inputSnapshot)
+                fingerprint = current_fingerprint if comparison is current else comparison.fingerprint()
+                input_state = 'equal' if fingerprint == job.inputFingerprint else 'changed'
             if not _basis_complete(job):
                 reasons.append(ImpactReason(code='execution_basis_incomplete', objectId=job.id))
             elif current is not None:
@@ -374,13 +403,13 @@ def analyze_generation_impact(snapshot: ProjectSnapshot, *, root_spec_ids: tuple
                 elif input_state == 'changed':
                     reuse = 'stale'
                     reasons.append(ImpactReason(code='inputs_changed', objectId=spec.id,
-                        fieldPaths=_changed_fields(job.inputSnapshot, current)))
+                        fieldPaths=_changed_fields(job.inputSnapshot, comparison)))
                 else:
                     reuse = 'reusable'
         items[spec.id] = GenerationImpactItem(specId=spec.id, specRevision=spec.revision,
             currentResultId=spec.currentResultId, baselineJobId=job.id if job else None,
             baselineInputFingerprint=job.inputFingerprint if job else None,
-            currentInputFingerprint=current.fingerprint() if current else None,
+            currentInputFingerprint=current_fingerprint,
             inputState=input_state, reuseState=reuse, relation='independent',
             activeJobIds=tuple(index.active_jobs.get(spec.id, ())), reasons=tuple(reasons))
     edges = build_generation_dependencies(snapshot, resolved)

@@ -18,7 +18,7 @@ import type {
 } from "../contracts/generated.ts";
 import {
   ApiError,
-  backgroundRead,
+  backgroundReads,
   headers,
   json,
   reloadedTab,
@@ -58,7 +58,6 @@ export const assetReference = (asset: Asset): AssetRef => ({
 export const creationPath = (id: string) => `/creation/projects/${id}`;
 
 /** Leaves browser connections free for saves, opening a canvas and live events. */
-const MEDIA_READ_LIMIT = 3;
 export const MEDIA_PRIORITY = { action: 0, visible: 1 } as const;
 type MediaReadOptions = ReadOptions & { priority?: number };
 const viewClientId = (() => {
@@ -75,6 +74,12 @@ const viewClientId = (() => {
   }
 })();
 
+export function committedEventCursor(receipt?: CommandReceipt) {
+  if (!receipt || (receipt.status !== "applied" && receipt.status !== "accepted") ||
+      !receipt.changed?.length) return undefined;
+  return receipt.eventCursor ?? undefined;
+}
+
 /** A confirmed rejection is distinct from an unknown delivery outcome. */
 export class CreationCommandError extends Error {
   readonly receipt: CommandReceipt;
@@ -84,9 +89,6 @@ export class CreationCommandError extends Error {
     this.receipt = receipt;
   }
 }
-
-const isVersionCommand = (type: unknown) =>
-  type === "canvas.applyVersion" || type === "canvas.exportVersion";
 
 type ReferenceEdgeEvidence = {
   referenceId: string;
@@ -101,10 +103,16 @@ export class CreationClient {
     string,
     "used" | "pending" | "unknown" | "unavailable"
   >();
+  private assetEvents?: { first: number; last: number };
+  coversCanvasSave(basis: number, committed: number) {
+    if (this.snapshot.eventCursor !== committed || committed <= basis) return false;
+    return committed === basis + 1 || (this.assetEvents?.last === committed - 1 &&
+      this.assetEvents.first <= basis + 1);
+  }
   private queue: Promise<unknown> = Promise.resolve();
   private historyRead?: {
     cursor: number;
-    promise: Promise<{ commandId: string; state: "applied" | "undone" }[]>;
+    promise: Promise<{ commandId: string; state: "applied" | "undone"; source?: ProjectEvent["source"] }[]>;
   };
   private pendingVersionRefresh?: Promise<ProjectSnapshot>;
   private listeners = new Set<(snapshot: ProjectSnapshot) => void>();
@@ -116,7 +124,7 @@ export class CreationClient {
   private sourceAssets = new Map<string, string>();
   /** Bytes behind each object URL. The desktop CSP does not allow fetching blob URLs. */
   private mediaBytes = new Map<string, Blob>();
-  private readonly mediaReader = new PriorityLimiter(MEDIA_READ_LIMIT);
+  private readonly mediaReader = backgroundReads;
   private mediaReads = new Map<
     string,
     { controller: AbortController; waiting: number; retained: boolean }
@@ -124,18 +132,27 @@ export class CreationClient {
   private unavailableMedia = new Set<string>();
   private mediaListeners = new Set<() => void>();
   private text = new Map<string, Promise<string>>();
-  private submissions: Promise<unknown> = Promise.resolve();
+  private readonly submitLanes = new PriorityLimiter(2);
+  private readonly controlLanes = new PriorityLimiter(2);
+  private readonly activity = new Set<(source: "external" | "agent") => void>();
+
+  listenExternalActivity(listener: (source: "external" | "agent") => void) {
+    this.activity.add(listener);
+    return () => this.activity.delete(listener);
+  }
   private deliveries = new Map<string, Record<string, unknown>>();
   private viewState: ViewState | undefined;
   private viewPersisted = false;
   private viewRead: Promise<ViewState> | undefined;
+  private lastEditingState?: { mode: "edit" | "preview" };
   private editSessionListeners = new Set<(state: { mode: "edit" | "preview" }) => void>();
   private assistantRunsListeners = new Set<(runs: unknown) => void>();
-  private activePhaseIds = new Set<string>();
+  private livePhases = new Map<string, string>();
   private jobPhaseListeners = new Set<(jobId: string, phase: string | null) => void>();
   readonly id: string;
   listenEditSession(listener: (state: { mode: "edit" | "preview" }) => void) {
     this.editSessionListeners.add(listener);
+    if (this.lastEditingState) listener(this.lastEditingState);
     return () => {
       this.editSessionListeners.delete(listener);
     };
@@ -145,6 +162,16 @@ export class CreationClient {
     return () => {
       this.assistantRunsListeners.delete(listener);
     };
+  }
+  generationSnapshot() {
+    const snapshot = this.snapshot;
+    if (!snapshot || !this.livePhases.size) return snapshot;
+    const jobs = snapshot.jobs.map((job) => {
+      const phase = this.livePhases.get(job.id);
+      if (job.status !== "running" || (phase !== "download" && phase !== "save")) return job;
+      return { ...job, phase } satisfies Job;
+    });
+    return { ...snapshot, jobs };
   }
   listenJobPhase(listener: (jobId: string, phase: string | null) => void) {
     this.jobPhaseListeners.add(listener);
@@ -341,9 +368,9 @@ export class CreationClient {
     controller.signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
   }
   async refresh(minimumCursor?: number, deferReferenceChecks = false): Promise<ProjectSnapshot> {
-    if (!deferReferenceChecks) return this.readProjection();
     if (minimumCursor !== undefined && this.snapshot?.eventCursor >= minimumCursor)
       return this.snapshot;
+    if (!deferReferenceChecks) return this.readProjection();
     const inFlight = this.pendingVersionRefresh;
     if (inFlight) {
       const snapshot = await inFlight;
@@ -362,11 +389,12 @@ export class CreationClient {
   private async readSnapshotForVersion() {
     const snapshot = await storageRequest<ProjectSnapshot>(creationPath(this.id));
     if (!this.snapshot || snapshot.eventCursor > this.snapshot.eventCursor) {
-      this.referenceStates = new Map(
-        snapshot.references.filter((ref) => ref.active).map((ref) => [ref.id, "unknown"]),
-      );
+      const previous = this.snapshot && referenceKeys(this.snapshot);
+      this.referenceStates = new Map([...referenceKeys(snapshot)].map(([id, key]) => [
+        id, previous?.get(id) === key ? this.referenceStates.get(id) ?? "unknown" : "unknown",
+      ]));
       this.install(snapshot);
-      if (this.referenceStates.size) this.checkReferences(snapshot);
+      if ([...this.referenceStates.values()].includes("unknown")) this.checkReferences(snapshot);
     }
     return this.snapshot;
   }
@@ -417,16 +445,9 @@ export class CreationClient {
     commandId?: string,
     importedFrom?: "generated" | "edited",
   ) {
-    return this.enqueue(
-      this.prepareCommand(
-        type,
-        payload,
-        versions,
-        expectedPreview,
-        commandId,
-        importedFrom,
-      ),
-    );
+    const perform = this.prepareCommand(type, payload, versions, expectedPreview, commandId, importedFrom);
+    if (type === "job.cancel" || type === "job.recover") return perform();
+    return this.enqueue(perform);
   }
   private enqueue<T>(perform: () => Promise<T>) {
     const pending = this.queue.then(perform, perform);
@@ -440,13 +461,19 @@ export class CreationClient {
     expectedPreview?: string,
     commandId?: string,
     importedFrom?: "generated" | "edited",
+    executionSlot?: number,
   ) {
-    const submission = type === "generation.submit" ? payload as GenerationSubmitInput : null;
-    const intent = submission
-      ? submission.sourceDraftJobId
-        ? `${type}:${submission.specId}:draft:${submission.sourceDraftJobId}`
-        : `${type}:${submission.specId}`
-      : JSON.stringify({ type, payload });
+    const intent =
+      type === "generation.submit"
+        ? (() => {
+            const p = payload as GenerationSubmitInput;
+            if (p.sourceDraftJobId) return `${type}:${p.specId}:draft:${p.sourceDraftJobId}`;
+            const slot = executionSlot === undefined ? "" : ":" + executionSlot;
+            return p.batchId || p.adoptionPolicy || slot
+              ? `${type}:${p.specId}:${p.batchId ?? ""}:${p.adoptionPolicy ?? ""}${slot}`
+              : `${type}:${p.specId}`;
+          })()
+        : JSON.stringify({ type, payload });
     // Archive provenance is delivered as a header, not a payload field: the
     // backend only accepts it on asset.import from a trusted entrypoint.
     const extra: Record<string, string> = importedFrom
@@ -482,7 +509,8 @@ export class CreationClient {
         } catch {
           if (
             error instanceof ApiError &&
-            [400, 401, 403, 413, 422].includes(error.status ?? 0)
+            ([400, 401, 403, 413, 422].includes(error.status ?? 0) ||
+              (error.status === 409 && error.code !== "storage_busy"))
           ) {
             clearDelivery();
           }
@@ -496,7 +524,15 @@ export class CreationClient {
         await this.refresh().catch(() => {});
         throw new CreationCommandError(receipt);
       }
-      await this.refresh(receipt.eventCursor ?? undefined, isVersionCommand(type));
+      const cursor = committedEventCursor(receipt);
+      if ((type === "asset.writeText" || type === "asset.import") && cursor != null &&
+          receipt.changed.every((change) => change.objectType === "asset")) {
+        const previous = this.assetEvents;
+        if (!previous || cursor > previous.last)
+          this.assetEvents = { first: previous?.last === cursor - 1 ? previous.first : cursor, last: cursor };
+      }
+      await this.refresh(receipt.eventCursor ?? undefined,
+        receipt.eventCursor != null && deferredCommands.has(type));
       clearDelivery();
       return receipt;
     };
@@ -507,7 +543,14 @@ export class CreationClient {
       ? this.command("creation.batch", { operations }, versions)
       : Promise.resolve(undefined);
   }
+  stopSubscription() {
+    this.subscription?.abort();
+  }
+  restartSubscription() {
+    if (this.snapshot && this.subscription) this.subscribe();
+  }
   private subscribe() {
+    this.lastEditingState = undefined;
     this.subscription?.abort();
     const controller = new AbortController();
     this.subscription = controller;
@@ -567,7 +610,7 @@ export class CreationClient {
   }
   private refreshSubscription(cursor?: number, commandId?: ProjectEvent["commandId"]) {
     const deferReferences = [...this.deliveries.values()].some(
-      (command) => isVersionCommand(command.type) &&
+      (command) => deferredCommands.has(String(command.type)) &&
         (commandId === undefined || command.commandId === commandId),
     );
     return this.refresh(cursor, deferReferences);
@@ -576,6 +619,8 @@ export class CreationClient {
     if (event.projectId !== this.id) throw new Error(tNow("errors.backend.eventMismatch"));
     if (event.cursor > this.snapshot.eventCursor)
       await this.refreshSubscription(event.cursor, event.commandId);
+    if (event.source === "external" || event.source === "agent")
+      for (const listener of this.activity) listener(event.source);
   }
   private async handleProtocolFrame(type: string, data: unknown) {
     switch (type) {
@@ -590,20 +635,22 @@ export class CreationClient {
           jobPhases?: Record<string, string | null>;
         };
         if (payload.editSession) {
-          for (const listener of this.editSessionListeners) listener(payload.editSession);
+          this.lastEditingState = parseEditingState(payload.editSession);
+          for (const listener of this.editSessionListeners) listener(this.lastEditingState);
         }
         if (payload.assistantRuns !== undefined) {
           for (const listener of this.assistantRunsListeners) listener(payload.assistantRuns);
         }
         if (payload.jobPhases) {
-          for (const id of this.activePhaseIds) {
+          const oldIds = [...this.livePhases.keys()];
+          this.livePhases.clear();
+          for (const id of oldIds) {
             if (!Object.hasOwn(payload.jobPhases, id)) {
               for (const listener of this.jobPhaseListeners) listener(id, null);
             }
           }
-          this.activePhaseIds.clear();
           for (const [jobId, phase] of Object.entries(payload.jobPhases)) {
-            if (phase !== null) this.activePhaseIds.add(jobId);
+            if (phase !== null) this.livePhases.set(jobId, phase);
             for (const listener of this.jobPhaseListeners) listener(jobId, phase);
           }
         }
@@ -613,17 +660,16 @@ export class CreationClient {
         break;
       }
       case "edit_session":
-        for (const listener of this.editSessionListeners) {
-          listener(data as { mode: "edit" | "preview" });
-        }
+        this.lastEditingState = parseEditingState(data);
+        for (const listener of this.editSessionListeners) listener(this.lastEditingState);
         break;
       case "assistant_runs":
         for (const listener of this.assistantRunsListeners) listener(data);
         break;
       case "job_phase": {
         const payload = data as { jobId: string; phase: string | null };
-        if (payload.phase === null) this.activePhaseIds.delete(payload.jobId);
-        else this.activePhaseIds.add(payload.jobId);
+        if (payload.phase === null) this.livePhases.delete(payload.jobId);
+        else this.livePhases.set(payload.jobId, payload.phase);
         for (const listener of this.jobPhaseListeners) listener(payload.jobId, payload.phase);
         break;
       }
@@ -656,7 +702,7 @@ export class CreationClient {
           { timeoutMs: 120_000, attempts: 3, ...options },
         );
     return this.mediaReader.run(
-      () => options.priority === MEDIA_PRIORITY.visible ? backgroundRead(read, options.signal) : read(),
+      read,
       {
         priority: options.priority ?? MEDIA_PRIORITY.action,
         key: options.readKey,
@@ -991,37 +1037,35 @@ export class CreationClient {
     );
   }
   async control(jobId: string, action: "cancel" | "recover") {
-    await this.refresh();
-    const original = this.snapshot.jobs.find((j) => j.id === jobId);
-    if (!original) throw new Error(tNow("errors.backend.taskMissing"));
-    for (let attempt = 0; ; attempt++) {
-      const job = this.snapshot.jobs.find((j) => j.id === jobId);
-      if (!job || job.inputFingerprint !== original.inputFingerprint)
-        throw new Error(tNow("errors.backend.taskBasisChanged"));
-      try {
-        return await this.command(
-          action === "cancel" ? "job.cancel" : "job.recover",
-          { jobId },
-          [objectVersion("job", job)],
-        );
-      } catch (error) {
-        // Only a confirmed stale-version rejection may be reconsidered.
-        // Cancellation is monotonic intent for this SAME immutable execution;
-        // checkpoint progress must not make an immediate cancel unreliable.
-        // Unknown deliveries, recovery and changes to inputs never auto-retry.
-        if (
-          action !== "cancel" ||
-          attempt >= 2 ||
-          !(error instanceof CreationCommandError) ||
-          !error.receipt.issues.length ||
-          error.receipt.issues.some(
-            (issue) => issue.code !== "revision_conflict",
+    return this.controlLanes.run(async () => {
+      if (!this.snapshot?.jobs.some((j) => j.id === jobId)) await this.refresh();
+      const original = this.snapshot.jobs.find((j) => j.id === jobId);
+      if (!original) throw new Error(tNow("errors.backend.taskMissing"));
+      for (let attempt = 0; ; attempt++) {
+        const job = this.snapshot.jobs.find((j) => j.id === jobId);
+        if (!job || job.inputFingerprint !== original.inputFingerprint)
+          throw new Error(tNow("errors.backend.taskBasisChanged"));
+        try {
+          return await this.command(
+            action === "cancel" ? "job.cancel" : "job.recover",
+            { jobId },
+            [objectVersion("job", job)],
+          );
+        } catch (error) {
+          if (
+            action !== "cancel" ||
+            attempt >= 2 ||
+            !(error instanceof CreationCommandError) ||
+            !error.receipt.issues.length ||
+            error.receipt.issues.some(
+              (issue) => issue.code !== "revision_conflict",
+            )
           )
-        )
-          throw error;
-        await this.refresh();
+            throw error;
+          await this.refresh();
+        }
       }
-    }
+    });
   }
   async selectResult(specId: string, resultId: string) {
     const spec = this.snapshot.generationSpecs.find((s) => s.id === specId)!;
@@ -1060,36 +1104,67 @@ export class CreationClient {
     policy: "if_current" | "candidate_only" = "if_current",
     batchId?: string,
     signal?: AbortSignal,
+    executionSlot?: number,
   ) {
-    const run = () => {
-      signal?.throwIfAborted();
-      return this.submitCurrent(itemId, policy, batchId, signal);
-    };
-    const pending = this.submissions.then(run, run);
-    this.submissions = pending;
-    return pending;
+    const basis = this.snapshot;
+    return this.submitLanes.run(
+      () => {
+        signal?.throwIfAborted();
+        return this.submitCurrent(basis, itemId, policy, batchId, signal, executionSlot);
+      },
+      { signal },
+    );
   }
   private async submitCurrent(
+    basis: ProjectSnapshot,
     itemId: string,
     policy: "if_current" | "candidate_only",
     batchId?: string,
     signal?: AbortSignal,
+    executionSlot?: number,
   ) {
-    await this.refresh();
-    signal?.throwIfAborted();
-    const item = this.snapshot.canvasItems.find((i) => i.id === itemId);
-    if (
-      !item ||
-      !("draftSpec" in item.binding || item.binding.role === "generation")
-    )
-      throw new Error(tNow("errors.backend.noGenerationConfig"));
-    const specId =
-      item.binding.role === "generation"
-        ? item.binding.objectRef.id
-        : item.binding.draftSpec?.id;
-    const spec = this.snapshot.generationSpecs.find((s) => s.id === specId);
-    if (!spec) throw new Error(tNow("errors.backend.noGenerationConfig"));
-    return this.command(
+    let item = basis?.canvasItems.find((i) => i.id === itemId);
+    let specId =
+      item && ("draftSpec" in item.binding || item.binding.role === "generation")
+        ? item.binding.role === "generation"
+          ? item.binding.objectRef.id
+          : item.binding.draftSpec?.id
+        : undefined;
+    let spec = specId
+      ? basis?.generationSpecs.find((s) => s.id === specId)
+      : undefined;
+    if (!item || !spec) {
+      basis = await this.refresh();
+      signal?.throwIfAborted();
+      item = basis.canvasItems.find((i) => i.id === itemId);
+      if (
+        !item ||
+        !("draftSpec" in item.binding || item.binding.role === "generation")
+      )
+        throw new Error(tNow("errors.backend.noGenerationConfig"));
+      specId =
+        item.binding.role === "generation"
+          ? item.binding.objectRef.id
+          : item.binding.draftSpec?.id;
+      spec = basis.generationSpecs.find((s) => s.id === specId);
+      if (!spec) throw new Error(tNow("errors.backend.noGenerationConfig"));
+    }
+    const versions = new Map<string, ObjectVersion>();
+    const add = (version: ObjectVersion) => versions.set(version.objectType + version.id, version);
+    add(objectVersion("generation_spec", spec));
+    add(objectVersion("canvas_item", item));
+    for (const ref of basis.references) {
+      if (!ref.active || ref.targetSpecId !== spec.id || ref.binding !== "follow_current") continue;
+      add(objectVersion("reference", ref));
+      const source = basis.canvasItems.find((candidate) => candidate.id === ref.source.id);
+      if (!source) continue;
+      add(objectVersion("canvas_item", source));
+      const upstream = itemSpec(basis, source);
+      if (upstream) add(objectVersion("generation_spec", upstream));
+      const asset = currentAsset(basis, source);
+      if (asset) add(objectVersion("asset", asset));
+    }
+    return this.prepareCommand(
       "generation.submit",
       {
         specId: spec.id,
@@ -1099,17 +1174,15 @@ export class CreationClient {
         batchId,
         showAdditionalResult: spec.kind !== "video" && policy === "candidate_only",
       },
-      [
-        objectVersion("generation_spec", spec),
-        objectVersion("canvas_item", item),
-      ],
-    );
+      [...versions.values()],
+      undefined, undefined, undefined, executionSlot,
+    )();
   }
   history(signal?: AbortSignal) {
     const cursor = this.snapshot.eventCursor;
     if (this.historyRead?.cursor === cursor) return this.historyRead.promise;
     const promise = storageRequest<
-      { commandId: string; state: "applied" | "undone" }[]
+      { commandId: string; state: "applied" | "undone"; source?: ProjectEvent["source"] }[]
     >(`${creationPath(this.id)}/history`, { signal }).catch((error) => {
       if (this.historyRead?.promise === promise) this.historyRead = undefined;
       throw error;
@@ -1216,10 +1289,12 @@ export class CreationClient {
     }
   }
   close() {
+    this.stopSubscription();
+    this.subscription = undefined;
+    this.livePhases.clear();
     this.textRead?.abort();
     this.deferredTexts = undefined;
     this.referenceCheck?.abort();
-    this.subscription?.abort();
     for (const read of this.mediaReads.values()) read.controller.abort();
     this.mediaReads.clear();
     for (const pending of this.media.values())
@@ -1265,6 +1340,34 @@ export function fetchMediaSource(
             new Response(blob, { headers: { "Content-Type": blob.type } }),
         )
     : fetch(src, init);
+}
+
+const deferredCommands = new Set([
+  "canvas.applyVersion", "canvas.exportVersion", "generation.submit", "job.cancel", "job.recover",
+]);
+
+function referenceKeys(snapshot: ProjectSnapshot) {
+  const specs = new Map(snapshot.generationSpecs.map((spec) => [spec.id, spec]));
+  const items = new Map(snapshot.canvasItems.map((item) => [item.id, item]));
+  const jobs = new Map<string, string[]>();
+  for (const job of snapshot.jobs) {
+    const id = job.inputSnapshot?.spec?.id;
+    if (!id) continue;
+    if (!jobs.has(id)) jobs.set(id, []);
+    jobs.get(id)!.push(job.id + job.revision);
+  }
+  const keys = new Map<string, string>();
+  for (const ref of snapshot.references) {
+    if (!ref.active) continue;
+    const source = ref.binding === "follow_current" ? items.get(ref.source.id) : undefined;
+    const binding = source?.binding;
+    const spec = binding?.role === "generation" ? specs.get(binding.objectRef.id) : undefined;
+    keys.set(ref.id, JSON.stringify([
+      ref.revision, source?.revision, binding, spec?.revision, spec?.currentResultId,
+      specs.get(ref.targetSpecId)?.revision, jobs.get(ref.targetSpecId),
+    ]));
+  }
+  return keys;
 }
 
 export function currentAsset(

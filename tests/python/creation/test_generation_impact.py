@@ -7,7 +7,7 @@ from pydantic import TypeAdapter, ValidationError
 from opendirector.application.creation.creation_canvas import current_generation_inputs
 from opendirector.application.creation.creation_impact import build_generation_dependencies
 from opendirector.domain.creation.commands import Query
-from opendirector.domain.creation.generation import InputSnapshot, Job, ResultVersion
+from opendirector.domain.creation.generation import InputSnapshot, Job, ResultVersion, freeze_input_snapshot
 from opendirector.domain.creation.models import ModelSnapshot
 from opendirector.domain.creation.project import ProjectSnapshot
 from test_creation_contracts import asset, asset_ref, entity, model, PROJECT, uid
@@ -91,12 +91,14 @@ def test_structure_control_reference_is_reported_as_an_effective_input():
     assert value.items[0].reuseState == 'no_result'
 
 
-def adopt_video(state, current_model):
+def adopt_single_result(state, current_model):
     output = state.assets[-1]
     spec, refs = current_generation_inputs(state, state.generationSpecs[0], current_model.inputRules)
-    frozen = InputSnapshot(spec=spec, model=current_model, references=refs)
+    frozen = freeze_input_snapshot(spec, current_model, refs)
+    options = {'video': dict(durationSeconds=5.0), 'image': dict(size='2K'), 'text': {}}
     job = Job(**entity(400, inputSnapshot=frozen, inputFingerprint=frozen.fingerprint(),
-        execution=dict(kind='video', durationSeconds=5.0), asset=asset_ref(output), status='succeeded', recovery='done'))
+        execution=dict(kind=spec.kind, **options[spec.kind]),
+        asset=asset_ref(output), status='succeeded', recovery='done'))
     result = ResultVersion(**entity(500, specId=spec.id, jobId=job.id, asset=job.asset, inputFingerprint=job.inputFingerprint))
     return state.model_copy(update=dict(jobs=(job,), results=(result,),
         generationSpecs=(spec.model_copy(update={'currentResultId': result.id}),)))
@@ -118,7 +120,7 @@ def test_native_h3_guide_uses_ordered_source_frames_and_an_active_video():
                      for i, value in enumerate((source, guide))],
         references=[entity(600+i, binding='follow_current', order=i, targetSpecId=uid(100), source=dict(id=uid(200+i)))
                     for i in range(2)])
-    state = adopt_video(state, current_model)
+    state = adopt_single_result(state, current_model)
     options = dict(roots=(uid(100),), models={public.id: current_model})
     initial = report(state, **options)
     assert initial.items[0].reuseState == 'reusable'
@@ -147,7 +149,7 @@ def test_keyframe_time_changes_the_adopted_input_without_rewriting_it(binding):
         references=[entity(600, binding='follow_current', targetSpecId=uid(100), source=dict(id=uid(200))),
             entity(601, binding=binding, targetSpecId=uid(100), role='keyframe', frameTimeMs=1250, order=1,
                 source=dict(id=uid(201)) if binding == 'follow_current' else asset_ref(pose))])
-    state = adopt_video(state, current_model)
+    state = adopt_single_result(state, current_model)
     spec = state.generationSpecs[0]
     before = state.model_dump_json()
     value = report(state, roots=(spec.id,), models={public.id: current_model})
@@ -313,6 +315,99 @@ def test_preset_instructions_are_compared_without_rewriting_accepted_evidence(mo
     assert (changed.inputState, changed.reuseState) == ('changed', 'stale')
     assert changed.reasons[0].fieldPaths == ('presetPrompt',)
     assert state.model_dump_json() == before
+
+
+@pytest.mark.parametrize('text,parts', [
+    ('Shot 1', ['Shot 1']), ('猫\n  镜头 ', ['猫', '\n  镜头 ']), ('', []),
+])
+@pytest.mark.parametrize('structured_first', [False, True])
+def test_plain_prompt_reuse_keeps_both_snapshot_fingerprints(text, parts, structured_first):
+    content = [dict(type='text', text=part) for part in parts]
+    state = replace(graph(), 'generationSpecs', 1, prompt=text, promptContent=content if structured_first else None)
+    state = new_result(state, 1)
+    state = replace(state, 'generationSpecs', 1, promptContent=None if structured_first else content)
+    before = state.model_dump_json()
+    item = report(state).items[1]
+    assert (item.inputState, item.reuseState, item.reasons) == ('equal', 'reusable', ())
+    assert item.baselineInputFingerprint == state.jobs[-1].inputFingerprint
+    assert item.currentInputFingerprint == new_result(state, 1, number=1100).jobs[-1].inputFingerprint
+    assert item.currentInputFingerprint != item.baselineInputFingerprint
+    assert state.model_dump_json() == before
+
+
+def test_plain_prompt_equivalence_does_not_mask_other_input_changes():
+    state = replace(graph(), 'generationSpecs', 1, promptContent=[dict(type='text', text='Shot 1')],
+                    parameters=dict(size='1024x1024'))
+    item = report(state).items[1]
+    assert item.reuseState == 'stale'
+    assert item.reasons[0].fieldPaths == ('spec.parameters',)
+
+
+def test_equivalent_prompt_still_requires_the_adopted_file():
+    state = replace(graph(), 'generationSpecs', 1, promptContent=[dict(type='text', text='Shot 1')])
+    item = report(state, missing=(uid(301),)).items[1]
+    assert (item.inputState, item.reuseState) == ('equal', 'unavailable')
+    assert item.reasons[0].code == 'output_unavailable'
+
+
+def test_excess_prompt_parts_are_not_folded_into_plain_text():
+    from opendirector.domain.rule_facts import REFERENCE_CONTENT_PARTS
+    content = [dict(type='text', text='Shot 1')] + [dict(type='text', text='')] * REFERENCE_CONTENT_PARTS
+    state = replace(graph(), 'generationSpecs', 1, promptContent=content)
+    assert report(state).items[1].reuseState == 'stale'
+
+
+@pytest.mark.parametrize('content,expected', [([], 'reusable'), ([dict(type='text', text='')], 'stale')])
+def test_empty_prompt_preserves_the_preset_separator(content, expected):
+    state = ProjectSnapshot(project=dict(id=PROJECT, name='Preset'), assets=[asset(300, 'image')],
+        generationSpecs=[entity(100, kind='image', purpose='generation', modelConfigId=uid(20),
+                               parameters=dict(preset='four-view'))])
+    state = adopt_single_result(state, impact_model())
+    changed = replace(state, 'generationSpecs', 0, promptContent=content)
+    assert report(changed, roots=(uid(100),)).items[0].reuseState == expected
+
+
+@pytest.mark.parametrize('content', [
+    [dict(type='text', text='Shot 1 ')],
+    [dict(type='reference', referenceId=uid(601))],
+    [dict(type='text', text='Shot 1'), dict(type='reference', referenceId=uid(601))],
+])
+def test_matching_prompt_string_cannot_hide_content_changes(content):
+    state = replace(graph(), 'generationSpecs', 1, promptContent=content)
+    items = report(state).items
+    assert (items[1].inputState, items[1].reuseState) == ('changed', 'stale')
+    assert items[1].reasons[0].fieldPaths == ('spec.promptContent',)
+    assert items[2].reuseState == 'pending_upstream'
+
+
+def test_prompt_reference_position_matters_even_when_rendered_text_matches():
+    token = dict(type='reference', referenceId=uid(601))
+    label = dict(type='text', text='@A')
+    state = replace(graph(), 'generationSpecs', 1, prompt='@A@A', promptContent=[token, label])
+    state = new_result(state, 1)
+    moved = replace(state, 'generationSpecs', 1, promptContent=[label, token])
+    assert report(state).items[1].reuseState == 'reusable'
+    item = report(moved).items[1]
+    assert item.reuseState == 'stale' and item.reasons[0].fieldPaths == ('spec.promptContent',)
+    plain = replace(state, 'generationSpecs', 1, promptContent=None)
+    assert report(plain).items[1].reuseState == 'stale'
+
+
+@pytest.mark.parametrize('kind', ['text', 'video'])
+def test_plain_prompt_forms_remain_distinct_when_adapter_adds_reference_labels(kind):
+    public = (model('agent') if kind == 'text' else
+              model('video', modelId='FastH3-Omni', connectionType='self_hosted', videoAdapter='fasth3'))
+    current = impact_model(public)
+    source = asset(300, 'image')
+    state = ProjectSnapshot(project=dict(id=PROJECT, name='Labels'), assets=[source, asset(301, kind)],
+        generationSpecs=[entity(100, kind=kind, purpose='generation', modelConfigId=public.id, prompt='A',
+            parameters=dict(videoMode='reference') if kind == 'video' else {})],
+        canvasItems=[entity(200, kind='image', binding=dict(role='material', objectRef=asset_ref(source)))],
+        references=[entity(600, binding='follow_current', targetSpecId=uid(100), source=dict(id=uid(200)))])
+    state = adopt_single_result(state, current)
+    changed = replace(state, 'generationSpecs', 0, promptContent=[dict(type='text', text='A')])
+    item, = report(changed, roots=(uid(100),), models={public.id: current}).items
+    assert item.reuseState == 'stale' and item.reasons[0].fieldPaths == ('spec.promptContent',)
 
 
 def test_pending_upstream_is_not_current_input_mismatch():
@@ -523,7 +618,6 @@ def test_snapshot_normalization_matches_generation_acceptance(tmp_path):
     from generation_helpers import new_project, command
     from test_creation_generation_service import Provider
     from opendirector.application.creation.creation_generation import CreationGeneration
-    from opendirector.domain.creation.generation import freeze_input_snapshot
     from opendirector.infrastructure.model_configs import ModelConfigs
     project = new_project(tmp_path)
     configs = ModelConfigs(tmp_path)
@@ -635,7 +729,7 @@ def test_unknown_upstream_overrides_pending_independently_of_reference_order(rev
 
 
 def test_timeline_text_overlay_retains_generated_source_without_replacing_text():
-    from opendirector.domain.creation.generation import TextGenerationSpec, freeze_input_snapshot
+    from opendirector.domain.creation.generation import TextGenerationSpec
     from test_creation_timeline_text import data as timeline_data
     public = model('agent')
     text_model = ModelSnapshot(modelConfigId=public.id, inputRules=public.inputRules,

@@ -327,6 +327,42 @@ def submit_existing(saved, index, *, adopt=False):
     return asyncio.run(generate())
 
 
+def test_restoring_plain_canvas_prompt_clears_downstream_pending_after_reopen(saved, tmp_path):
+    from opendirector.infrastructure.creation_projects import CreationProjects
+    from opendirector.infrastructure.local_projects import LocalProjects
+    (store, pid, session), configs, runner, provider, specs, _ = saved
+    query = impact_query(pid, [specs[1]])
+    initial = store.snapshot(pid)
+    original = next(s for s in initial.generationSpecs if s.id == specs[1])
+    assert original.promptContent is None
+
+    def edit(text):
+        spec = next(s for s in store.snapshot(pid).generationSpecs if s.id == original.id)
+        receipt = send(store, pid, 'generationSpec.setPrompt', session=session,
+            versions=[ver('generation_spec', spec)], specId=spec.id, prompt=text,
+            promptContent=[dict(type='text', text=text)])
+        assert receipt.status == 'applied', receipt
+
+    edit(original.prompt + '!')
+    changed = CreationCanvas(store).query_snapshot(query)
+    assert [item.reuseState for item in changed.items] == ['reusable', 'stale', 'pending_upstream', 'reusable']
+    edit(original.prompt)
+    reopened = CreationProjects(LocalProjects(tmp_path))
+    restored = reopened.snapshot(pid)
+    b = next(s for s in restored.generationSpecs if s.id == original.id)
+    assert b.prompt == original.prompt and b.promptContent[0].text == original.prompt
+    assert restored.jobs == initial.jobs and restored.results == initial.results
+    api = TestClient(create_app(reopened.local, generation_provider=provider), headers={'X-OpenDirector-Request': '1'})
+    response = api.post(f'/api/creation/projects/{pid}/queries', json=query.model_dump(mode='json'))
+    assert response.status_code == 200, response.text
+    agent = asyncio.run(AgentTools(store, runner, configs).execute(pid, uuid4(), session, 'restore',
+        'query', dict(type='generation.impact', rootSpecIds=[str(original.id)]), [], None))
+    assert response.json() == agent
+    assert [(i['inputState'], i['reuseState']) for i in agent['items']] == [('equal', 'reusable')] * 4
+    assert all(not i['reasons'] for i in agent['items'])
+    assert reopened.snapshot(pid) == restored and provider.calls == 4
+
+
 @pytest.mark.parametrize('pinned', [False, True], ids=['following', 'pinned'])
 def test_reopenable_dependency_case_uses_real_commands_and_files(saved, tmp_path, pinned):
     from opendirector.infrastructure.creation_projects import CreationProjects

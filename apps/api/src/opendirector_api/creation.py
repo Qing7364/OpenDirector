@@ -1,4 +1,5 @@
 """Authoritative project endpoints for the canvas creation workflow."""
+from typing import Literal
 from uuid import UUID
 from pathlib import Path
 from base64 import b64encode
@@ -12,6 +13,7 @@ import json
 import re
 from urllib.parse import quote, unquote
 
+from anyio import CancelScope
 from fastapi import APIRouter, Header, Query, Request
 from pydantic import BaseModel, Field
 from fastapi.responses import FileResponse, Response, StreamingResponse
@@ -33,6 +35,7 @@ from opendirector.domain.projects import ProjectError
 from opendirector.application.prompt_optimization import PromptOptimizationInput
 from opendirector.domain.timeline_errors import timeline_error, timeline_error_message
 from opendirector.infrastructure.creation_projects import CreationProjects
+from opendirector.ports.execution import live_snapshot
 from opendirector.media.fonts import MAX_FONT_BYTES, inspect_font
 from opendirector.media.system_fonts import list_local_system_fonts
 from opendirector_api.event_hub import ProjectEventHub, _UNSET, probe_db_data_version, probe_manifest_stat
@@ -151,11 +154,19 @@ def creation_routes(projects: CreationProjects, generation=None, prompt_optimiza
 
     @router.get('/projects/{project_id}', response_model=ProjectSnapshot)
     def snapshot(project_id: UUID):
-        return projects.snapshot(project_id)
+        return live_snapshot(projects, projects.snapshot(project_id))
 
     @router.post('/projects/{project_id}/open', response_model=ProjectSnapshot)
     def open_project(project_id: UUID, x_opendirector_session: UUID = Header(),
-                     x_opendirector_persistent: bool = Header(default=False)):
+                     x_opendirector_persistent: bool = Header(default=False),
+                     x_opendirector_client_partition: str = Header(default='', max_length=64),
+                     x_opendirector_page: str = Header(default='', max_length=64),
+                     x_opendirector_client_kind: Literal['browser', 'cli'] = Header(default='browser')):
+        if x_opendirector_client_kind == 'cli':
+            return projects.open(project_id, str(x_opendirector_session), kind='cli')
+        if x_opendirector_client_partition:
+            return projects.open(project_id, str(x_opendirector_session), persistent=x_opendirector_persistent,
+                                 client_partition=x_opendirector_client_partition, page_id=x_opendirector_page)
         if x_opendirector_persistent:
             return projects.open(project_id, str(x_opendirector_session), persistent=True)
         return projects.open(project_id, str(x_opendirector_session))
@@ -165,7 +176,9 @@ def creation_routes(projects: CreationProjects, generation=None, prompt_optimiza
                             x_opendirector_allow_preview: bool = Header(default=False),
                             x_opendirector_defer_reference_checks: bool = Header(default=False),
                             x_opendirector_defer_texts: bool = Header(default=False),
-                            x_opendirector_view_client: UUID | None = Header(default=None)):
+                            x_opendirector_view_client: UUID | None = Header(default=None),
+                            x_opendirector_client_partition: str = Header(default='', max_length=64),
+                            x_opendirector_page: str = Header(default='', max_length=64)):
         def open_canvas():
             session = str(x_opendirector_session)
             background = BackgroundTasks()
@@ -174,10 +187,16 @@ def creation_routes(projects: CreationProjects, generation=None, prompt_optimiza
             if x_opendirector_allow_preview:
                 snapshot, state = projects.open_canvas(
                     project_id, session, allow_preview=True, after_response=background.add_task,
-                    on_resolved=resolved.append, copy_snapshot=False)
+                    on_resolved=resolved.append, copy_snapshot=False,
+                    client_partition=x_opendirector_client_partition, page_id=x_opendirector_page)
                 editing['editing'] = state
             else:
-                snapshot = projects.open(project_id, session)
+                snapshot = (
+                    projects.open(project_id, session, client_partition=x_opendirector_client_partition, page_id=x_opendirector_page)
+                    if x_opendirector_client_partition
+                    else projects.open(project_id, session)
+                )
+            snapshot = live_snapshot(projects, snapshot)
             defer_checks = x_opendirector_defer_reference_checks and any(ref.active for ref in snapshot.references)
             edges = ([{'referenceId': ref.id, 'state': 'unknown'} for ref in snapshot.references if ref.active]
                      if defer_checks else canvas.reference_edges(project_id, snapshot))
@@ -220,8 +239,13 @@ def creation_routes(projects: CreationProjects, generation=None, prompt_optimiza
 
     @router.post('/projects/{project_id}/edit-session')
     def take_edit_ownership(project_id: UUID, x_opendirector_session: UUID = Header(),
-                            x_opendirector_persistent: bool = Header(default=True)):
-        state = projects.take_edit_ownership(project_id, str(x_opendirector_session), persistent=x_opendirector_persistent)
+                            x_opendirector_persistent: bool = Header(default=True),
+                            x_opendirector_client_partition: str = Header(default='', max_length=64),
+                            x_opendirector_page: str = Header(default='', max_length=64)):
+        state = projects.take_edit_ownership(
+            project_id, str(x_opendirector_session), persistent=x_opendirector_persistent,
+            client_partition=x_opendirector_client_partition, page_id=x_opendirector_page,
+        )
         hub.publish_edit_session(project_id)
         return state
 
@@ -231,12 +255,10 @@ def creation_routes(projects: CreationProjects, generation=None, prompt_optimiza
         return {'ok': True}
 
     @router.delete('/sessions/{session_id}')
-    def release(session_id: UUID):
-        with projects.local.lease_db_read() as db:
-            rows = db.execute("SELECT DISTINCT project_id FROM sessions WHERE id=?", (str(session_id),)).fetchall()
-        projects.local.release(str(session_id))
-        for row in rows:
-            hub.publish_edit_session(row['project_id'])
+    def release(session_id: UUID, x_opendirector_page: str = Header(default='', max_length=64)):
+        project_id = projects.local.release(str(session_id), page_id=x_opendirector_page)
+        if project_id:
+            hub.publish_edit_session(project_id)
         return {'ok': True}
 
     @router.post('/projects/{project_id}/commands', response_model=CommandReceipt)
@@ -406,6 +428,7 @@ def creation_routes(projects: CreationProjects, generation=None, prompt_optimiza
         request: Request,
         after: int = Query(default=0, ge=0),
         protocol: int = Query(default=1, ge=1, le=2),
+        x_opendirector_page: str = Header(default='', max_length=64),
         x_opendirector_session: UUID | None = Header(default=None),
     ):
         def locate_manifest():
@@ -446,7 +469,11 @@ def creation_routes(projects: CreationProjects, generation=None, prompt_optimiza
 
         async def events_v2():
             sub = hub.subscribe(project_id, session_id=session_str)
+            conn_id = None
             try:
+                if session_str is not None:
+                    with CancelScope(shield=True):
+                        conn_id = await run_in_threadpool(projects.local.attach_stream, session_str, project_id, x_opendirector_page)
                 cursor = after
                 manifest_path, last_stat = initial_manifest
                 last_db_ver = probe_db_data_version(projects.local.database)
@@ -528,6 +555,9 @@ def creation_routes(projects: CreationProjects, generation=None, prompt_optimiza
                         yield '\n'
             finally:
                 hub.unsubscribe(sub)
+                if conn_id is not None:
+                    with CancelScope(shield=True):
+                        await run_in_threadpool(projects.local.detach_stream, conn_id)
 
         return StreamingResponse(events_v2(), media_type='application/x-ndjson', headers={'Cache-Control': 'no-store'})
 
