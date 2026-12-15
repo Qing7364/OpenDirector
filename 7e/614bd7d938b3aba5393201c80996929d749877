@@ -1,0 +1,28 @@
+tests/python/creation/test_generation_impact_queries.py
+  s_0ce51aedfdff75::t_f5a85619767912 171-172,186-187,190
+  s_0ce51aedfdff75::t_b1248aaec27282 161-170,173-185,188-189,191-209
+docs/development/lessons.md
+  s_0ce51aedfdff75::t_261bcb7e5f38ce 282
+packages/core/src/opendirector/application/creation/creation_canvas.py
+  s_0ce51aedfdff75::t_6f46b4a4f41ee9 1276
+docs/development/generation-impact-validation.md
+  s_0ce51aedfdff75::t_261bcb7e5f38ce 468,471,478,490
+packages/core/src/opendirector/application/creation/creation_impact.py
+  s_0ce51aedfdff75::t_6f46b4a4f41ee9 28,32,40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.16",
+  "base_commit_sha": "7e614bd7d938b3aba5393201c80996929d749877",
+  "prompts": {},
+  "sessions": {
+    "s_0ce51aedfdff75": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20ae6-0b61-7891-bbf2-04c875199b67",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "qingpeng <qing.peng@zoom.us>"
+    }
+  }
+}
