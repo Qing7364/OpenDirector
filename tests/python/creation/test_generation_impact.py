@@ -4,7 +4,7 @@ from uuid import UUID
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
-from opendirector.application.creation.creation_canvas import current_generation_inputs
+from opendirector.application.creation.creation_canvas import current_generation_inputs, prompt_projection
 from opendirector.application.creation.creation_impact import build_generation_dependencies
 from opendirector.domain.creation.commands import Query
 from opendirector.domain.creation.generation import InputSnapshot, Job, ResultVersion, freeze_input_snapshot
@@ -115,7 +115,7 @@ def test_native_h3_guide_uses_ordered_source_frames_and_an_active_video():
                   h3Segment=dict(guideReferenceId=uid(601), sourceFrames=[0, 21]))
     state = ProjectSnapshot(project=dict(id=PROJECT, name='Segment'), assets=[source, guide, output],
         generationSpecs=[entity(100, kind='video', purpose='generation', modelConfigId=public.id,
-            prompt='A dance', parameters=params)],
+            prompt='<Video 1> A dance', parameters=params)],
         canvasItems=[entity(200+i, kind='video', binding=dict(role='material', objectRef=asset_ref(value)))
                      for i, value in enumerate((source, guide))],
         references=[entity(600+i, binding='follow_current', order=i, targetSpecId=uid(100), source=dict(id=uid(200+i)))
@@ -124,6 +124,8 @@ def test_native_h3_guide_uses_ordered_source_frames_and_an_active_video():
     options = dict(roots=(uid(100),), models={public.id: current_model})
     initial = report(state, **options)
     assert initial.items[0].reuseState == 'reusable'
+    restored = replace(state, 'generationSpecs', 0, promptContent=[dict(type='text', text='<Video 1> A dance')])
+    assert report(restored, **options).items[0].reuseState == 'reusable'
     assert [(d.sourceItemId, d.assetId, d.inputConfirmed) for d in initial.dependencies] == [
         (uid(200), source.id, True), (uid(201), guide.id, True)]
     changed = replace(state, 'generationSpecs', 0, revision=2, parameters={
@@ -383,9 +385,13 @@ def test_matching_prompt_string_cannot_hide_content_changes(content):
 def test_prompt_reference_position_matters_even_when_rendered_text_matches():
     token = dict(type='reference', referenceId=uid(601))
     label = dict(type='text', text='@A')
-    state = replace(graph(), 'generationSpecs', 1, prompt='@A@A', promptContent=[token, label])
+    state = replace(graph(), 'canvasItems', 0, title='A')
+    state = replace(state, 'generationSpecs', 1, prompt='@A@A', promptContent=[token, label])
     state = new_result(state, 1)
     moved = replace(state, 'generationSpecs', 1, promptContent=[label, token])
+    for snapshot in (state, moved):
+        data = snapshot.model_dump()
+        assert prompt_projection(data, data['generationSpecs'][1]) == '@A@A'
     assert report(state).items[1].reuseState == 'reusable'
     item = report(moved).items[1]
     assert item.reuseState == 'stale' and item.reasons[0].fieldPaths == ('spec.promptContent',)
@@ -408,6 +414,96 @@ def test_plain_prompt_forms_remain_distinct_when_adapter_adds_reference_labels(k
     changed = replace(state, 'generationSpecs', 0, promptContent=[dict(type='text', text='A')])
     item, = report(changed, roots=(uid(100),), models={public.id: current}).items
     assert item.reuseState == 'stale' and item.reasons[0].fieldPaths == ('spec.promptContent',)
+
+
+def prepared_prompt_inputs(state, current, store=None):
+    from types import SimpleNamespace
+    from opendirector.application.creation.creation_generation import CreationGeneration
+    from opendirector.integrations.reference_inputs import generation_references
+    runner = SimpleNamespace(projects=SimpleNamespace(snapshot=lambda pid: state))
+    task = CreationGeneration.task(runner, adopt_single_result(state, current).jobs[0])
+    return generation_references(store, task, current.model_dump())
+
+
+@pytest.mark.parametrize('at_limit', [False, True])
+def test_plain_prompt_part_budget_includes_the_image_preset(at_limit):
+    from opendirector.domain.rule_facts import REFERENCE_CONTENT_PARTS
+    current = impact_model()
+    state = ProjectSnapshot(project=dict(id=PROJECT, name='Preset'), assets=[asset(300, 'image')],
+        generationSpecs=[entity(100, kind='image', purpose='generation', modelConfigId=uid(20),
+                               prompt='A', parameters=dict(preset='four-view'))])
+    state = adopt_single_result(state, current)
+    count = REFERENCE_CONTENT_PARTS if at_limit else REFERENCE_CONTENT_PARTS - 1
+    content = [dict(type='text', text='A')] + [dict(type='text', text='')] * (count - 1)
+    restored = replace(state, 'generationSpecs', 0, promptContent=content)
+    if at_limit:
+        with pytest.raises(ValidationError) as error:
+            prepared_prompt_inputs(restored, current)
+        assert error.value.errors()[0]['type'] == 'too_long'
+    else:
+        assert prepared_prompt_inputs(restored, current) == prepared_prompt_inputs(state, current)
+    item, = report(restored, roots=(uid(100),)).items
+    assert item.reuseState == ('stale' if at_limit else 'reusable')
+
+
+@pytest.mark.parametrize('roles,prompt,equal', [
+    (['reference'], '<Picture 1> A', True),
+    (['reference'], '<Picture 2> A', False),
+    (['first_frame', 'last_frame'], 'A', True),
+    (['keyframe'], 'A', True),
+    (['keyframe', 'reference'], 'A', False),
+    (['keyframe', 'reference'], '<Picture 1> A', True),
+])
+def test_fasth3_plain_prompt_reuse_matches_prepared_images(roles, prompt, equal):
+    from hashlib import sha256
+    from types import SimpleNamespace
+    from opendirector.application.creation.creation_generation import media_record
+    from test_tool_tasks import png
+    dual = 'first_frame' in roles
+    public = model('video', modelId='FastH3-Omni', connectionType='self_hosted',
+                   videoAdapter='fasth3_dual' if dual else 'fasth3')
+    current = impact_model(public)
+    data = png((256, 256))
+    image = asset(300, 'image')
+    image = image.model_copy(update=dict(fingerprint='sha256:' + sha256(data).hexdigest(),
+        metadata=image.metadata.model_copy(update=dict(width=256, height=256, size=len(data)))))
+    state = ProjectSnapshot(project=dict(id=PROJECT, name='Labels'), assets=[image, asset(301, 'video')],
+        generationSpecs=[entity(100, kind='video', purpose='generation', modelConfigId=public.id,
+            prompt=prompt, parameters=dict(videoMode='first_frame' if dual else 'reference'))],
+        canvasItems=[entity(200, kind='image', binding=dict(role='material', objectRef=asset_ref(image)))],
+        references=[entity(600+i, binding='follow_current', order=i, role=role, targetSpecId=uid(100),
+            source=dict(id=uid(200)), **({'frameTimeMs': 0} if role == 'keyframe' else {}))
+            for i, role in enumerate(roles)])
+    state = adopt_single_result(state, current)
+    restored = replace(state, 'generationSpecs', 0, promptContent=[dict(type='text', text=prompt)])
+    store = SimpleNamespace(asset=lambda owner, key: (data, media_record(image)))
+    assert (prepared_prompt_inputs(state, current, store) == prepared_prompt_inputs(restored, current, store)) is equal
+    item, = report(restored, roots=(uid(100),), models={public.id: current}).items
+    assert item.reuseState == ('reusable' if equal else 'stale')
+
+
+@pytest.mark.parametrize('mode,prompt,expected', [
+    ('control', 'A', 'reusable'), ('continuation', 'A', 'reusable'),
+    ('reference', '<Video 1> <Audio 2>', 'reusable'),
+    ('reference', '<Video 1> <Audio 1>', 'stale'),
+])
+def test_fasth3_plain_prompt_accounts_for_video_roles_and_soundtracks(mode, prompt, expected):
+    public = model('video', modelId='FastH3-Omni', connectionType='self_hosted', videoAdapter='fasth3')
+    current = impact_model(public)
+    video = asset(300, 'video')
+    video = video.model_copy(update=dict(metadata=video.metadata.model_copy(update=dict(hasAudio=True))))
+    sources = [video, asset(301, 'audio')] if mode == 'reference' else [video]
+    state = ProjectSnapshot(project=dict(id=PROJECT, name='Video'), assets=[*sources, asset(302, 'video')],
+        generationSpecs=[entity(100, kind='video', purpose='generation', modelConfigId=public.id,
+            prompt=prompt, parameters=dict(videoMode=mode))],
+        canvasItems=[entity(200+i, kind=value.kind, binding=dict(role='material', objectRef=asset_ref(value)))
+                     for i, value in enumerate(sources)],
+        references=[entity(600+i, binding='follow_current', order=i, role=mode, targetSpecId=uid(100),
+            source=dict(id=uid(200+i))) for i in range(len(sources))])
+    state = adopt_single_result(state, current)
+    restored = replace(state, 'generationSpecs', 0, promptContent=[dict(type='text', text=prompt)])
+    item, = report(restored, roots=(uid(100),), models={public.id: current}).items
+    assert item.reuseState == expected
 
 
 def test_pending_upstream_is_not_current_input_mismatch():

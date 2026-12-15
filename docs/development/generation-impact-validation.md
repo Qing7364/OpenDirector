@@ -515,6 +515,12 @@ Before the fix, B's only remaining field path was `spec.promptContent`. At curso
 python -m pytest -q tests/python/creation/test_generation_impact*.py -k 'prompt or native_h3'
 ```
 
-The same selection had ten failures before the fix and all 19 cases passed afterward. The tests include split text, whitespace, an empty prompt with a preset, adapter-specific reference labels, changed parameters and a missing adopted file. Moving a reference token across a literal `@A` keeps the displayed string `@A@A` but still reports `spec.promptContent`.
+The expanded selection had 19 failures before the fix, nine on the first candidate and none after review (31 cases). It covers split text, whitespace, an empty prompt with a preset, changed parameters and a missing adopted file. For a source titled `A`, the canvas projects both orders of its reference token and a literal `@A` as `@A@A`. Moving the token still reports `spec.promptContent`.
+
+The FastH3 tests compare complete inputs prepared from a 256 × 256 PNG with and without text blocks. A plain `A` with an ordinary image gets an extra `<Picture 1>` label, so reuse stays `stale`. A prompt that already contains the tag, dual frame anchors and a keyframe-only image produce identical requests and return `reusable`. An image used as both a keyframe and an ordinary reference still needs its ordinary tag. Typed cases also check the video soundtrack offset and the exclusion of controls, continuation sources and timeline guides from ordinary tags.
+
+With the four-view image preset, 1,999 text blocks plus the preset fit the 2,000-part request limit. Starting with 2,000 blocks gives 2,001 after preparation. The provider input validator rejects that form and the query no longer reports it as reusable.
 
 在 Chromium 中通过画布保存 B 的修改，再逐字恢复并重开工程。修复前仅剩的差异是 `spec.promptContent`，B 仍显示过期，C 仍等待上游。修复后两份原始指纹仍不同，浏览器客户端、CLI 与 Agent 均返回四个可复用结果。移动结构化引用，即使显示文本相同也仍会报告差异。验证使用落盘素材和模拟图片服务，未调用真实模型，也未验证工作台影响面板。
+
+独立审查后补测了 FastH3 的实际请求准备和四视图预设的边界。已有标签、双帧锚点、仅作关键帧的图片，恢复纯文本后仍可复用。兼作普通参考的关键帧仍需检查标签。四视图预设另占一个文本块，1,999 块原文可以通过，2,000 块原文会超出上限。

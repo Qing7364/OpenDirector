@@ -19,6 +19,7 @@ from opendirector.domain.creation.project import ProjectSnapshot
 from opendirector.domain.creation.validation import ContractError
 from opendirector.domain.rule_facts import GENERATION_IMPACT_EVIDENCE_LIMIT, REFERENCE_CONTENT_PARTS
 from opendirector.domain.projects import ProjectError
+from opendirector.integrations.fasth3 import native_prompt
 from opendirector.ports.gateway import gateway
 
 # Separate ceilings for active references and their expanded dependency edges.
@@ -225,26 +226,44 @@ def _basis_complete(job):
     return True
 
 
+def _plain_prompt_adds_labels(current: InputSnapshot) -> bool:
+    spec = current.spec
+    if spec.kind == 'text':
+        return bool(transmitted_assets(current.references))
+    if spec.kind != 'video' or current.model.inputRules.profile != 'fasth3-omni':
+        return False
+    mode = spec.parameters.videoMode
+    if mode == 'first_frame' and current.model.videoAdapter == 'fasth3_dual':
+        return False
+    guide = resolve_h3_timeline_guide(spec, current.references)
+    refs = [ref for ref in current.references if ref.transmission != 'context_only'
+            and (guide is None or ref.referenceId != guide.referenceId)]
+    tagged = {ref.asset.assetId for ref in refs if ref.role != 'keyframe'}
+    sources = [
+        (dict(id=str(asset_id), name=ref.name, hasAudio=ref.metadata.hasAudio), ref.asset.kind)
+        for asset_id, ref in transmitted_assets(refs).items()
+        if asset_id in tagged and not (ref.asset.kind == 'video' and mode in {'control', 'continuation'})
+    ]
+    return native_prompt({'prompt': spec.prompt}, sources) != spec.prompt
+
+
 def _reuse_inputs(current: InputSnapshot, accepted: InputSnapshot) -> InputSnapshot:
     """Compare equivalent plain text in the adopted Job's representation."""
     spec, old = current.spec, accepted.spec
     if spec.prompt != old.prompt or spec.promptContent == old.promptContent:
         return current
-    for parts in (spec.promptContent, old.promptContent):
+    for snapshot in (current, accepted):
+        parts = snapshot.spec.promptContent
         if parts is None:
             continue
-        if (len(parts) > REFERENCE_CONTENT_PARTS or any(part.type != 'text' for part in parts)
+        count = len(parts) + (1 if snapshot.presetPrompt else 0)
+        if (count > REFERENCE_CONTENT_PARTS or any(part.type != 'text' for part in parts)
                 or ''.join(part.text for part in parts) != spec.prompt):
             return current
     if current.presetPrompt and not spec.prompt.strip() and bool(spec.promptContent) != bool(old.promptContent):
         return current
-    if spec.promptContent is None or old.promptContent is None:
-        assets = transmitted_assets(current.references)
-        if spec.kind == 'text' and assets:
-            return current
-        if (current.model.inputRules.profile == 'fasth3-omni'
-                and any(ref.asset.kind != 'text' for ref in assets.values())):
-            return current
+    if (spec.promptContent is None or old.promptContent is None) and _plain_prompt_adds_labels(current):
+        return current
     aligned = spec.model_copy(update={'promptContent': old.promptContent})
     return current.model_copy(update={'spec': aligned})
 
